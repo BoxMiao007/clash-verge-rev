@@ -64,22 +64,20 @@ export const SettingItem: React.FC<ItemProps> = ({
         )}
       </ListItemButton>
     </ListItem>
-  ) : vertical ? (
+  ) : (
     <ListItem
       data-setting-target={searchTarget}
       sx={{
         pt: '5px',
         pb: '5px',
-        flexDirection: 'column',
-        alignItems: 'stretch',
-        gap: 1,
+        '&:hover': { bgcolor: 'action.hover' },
+        ...(vertical && {
+          flexDirection: 'column',
+          alignItems: 'stretch',
+          gap: 1,
+        }),
       }}
     >
-      <ListItemText primary={primary} secondary={secondary} />
-      {children}
-    </ListItem>
-  ) : (
-    <ListItem data-setting-target={searchTarget} sx={{ pt: '5px', pb: '5px' }}>
       <ListItemText primary={primary} secondary={secondary} />
       {children}
     </ListItem>

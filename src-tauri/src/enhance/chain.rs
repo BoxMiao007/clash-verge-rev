@@ -7,18 +7,18 @@ use parking_lot::Mutex;
 use serde_yaml_ng::Mapping;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::SystemTime;
 use tokio::fs;
 use tristr::alias::String;
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct ChainItem {
     pub uid: String,
     pub data: ChainType,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub enum ChainType {
     Merge(Mapping),
     Script(String),
@@ -30,17 +30,17 @@ pub enum ChainType {
 struct CachedChain {
     mtime: SystemTime,
     len: u64,
-    item: ChainItem,
+    item: Arc<ChainItem>,
 }
 
 static CHAIN_CACHE: LazyLock<Mutex<HashMap<PathBuf, CachedChain>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 // Helper trait to allow async conversion
 pub trait AsyncChainItemFrom {
-    async fn from_async(item: &PrfItem) -> Option<ChainItem>;
+    async fn from_async(item: &PrfItem) -> Option<Arc<ChainItem>>;
 }
 
-impl AsyncChainItemFrom for Option<ChainItem> {
+impl AsyncChainItemFrom for Option<Arc<ChainItem>> {
     async fn from_async(item: &PrfItem) -> Self {
         let itype = item.itype.as_ref()?.as_str();
         let file = item.file.clone()?;
@@ -53,13 +53,13 @@ impl AsyncChainItemFrom for Option<ChainItem> {
             && cached.mtime == mtime
             && cached.len == len
         {
-            return Some(cached.item.clone());
+            return Some(Arc::clone(&cached.item));
         }
 
-        let loaded = match itype {
+        let loaded = Arc::new(match itype {
             "script" => Some(ChainItem {
                 uid,
-                data: ChainType::Script(fs::read_to_string(&path).await.ok()?.into()),
+                data: ChainType::Script(fs::read_to_string(&path).await.ok()?.as_str().into()),
             }),
             "merge" => Some(ChainItem {
                 uid,
@@ -75,14 +75,14 @@ impl AsyncChainItemFrom for Option<ChainItem> {
                 Some(ChainItem { uid, data })
             }
             _ => None,
-        }?;
+        }?);
 
         CHAIN_CACHE.lock().insert(
             path,
             CachedChain {
                 mtime,
                 len,
-                item: loaded.clone(),
+                item: Arc::clone(&loaded),
             },
         );
         Some(loaded)
