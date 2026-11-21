@@ -17,6 +17,7 @@ import {
   resolveSpeedtestMaxBytes,
   resolveSpeedtestMaxMb,
   resolveSpeedtestUrl,
+  speedtestCommandBudgetMs,
 } from './speed'
 
 describe('classifySpeed', () => {
@@ -92,6 +93,14 @@ describe('clampSpeedtestDurationSecs', () => {
 describe('默认参数', () => {
   test('默认测速 URL 与测速窗口', () => {
     expect(DEFAULT_SPEEDTEST_URL).toContain('googlechrome.dmg')
+  })
+})
+
+describe('speedtestCommandBudgetMs', () => {
+  test('后端两段窗口各以测速时长封顶,再加 10s 余量', () => {
+    expect(speedtestCommandBudgetMs(1)).toBe(12_000)
+    expect(speedtestCommandBudgetMs(5)).toBe(20_000)
+    expect(speedtestCommandBudgetMs(30)).toBe(70_000)
   })
 })
 

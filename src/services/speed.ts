@@ -9,8 +9,10 @@ import {
   SPEED_TIMEOUT,
   DEFAULT_SPEEDTEST_URL,
   DEFAULT_SPEEDTEST_WINDOW_SECS,
+  speedtestCommandBudgetMs,
 } from '@/utils/speed'
 
+import type { SpeedTestResult } from './bindings'
 import { speedtestNode, speedtestNodeViaSlot, speedtestSlotPorts } from './cmds'
 
 type SpeedSnapshot = {
@@ -18,6 +20,12 @@ type SpeedSnapshot = {
 }
 
 const hashKey = (name: string, group: string) => `${group ?? ''}::${name}`
+
+/** 后端错误码:槽通道不可用(可安全回退 GLOBAL 重测,与下载失败区分)。 */
+const isChannelUnavailableError = (error: unknown): boolean =>
+  typeof error === 'object' &&
+  error !== null &&
+  (error as { code?: unknown }).code === 'SPEEDTEST_CHANNEL_UNAVAILABLE'
 
 export interface SpeedUpdate {
   /** 字节/秒;-2 测量中;-3 超时;0 失败;>0 有结果(语义见 utils/speed.ts)。 */
@@ -449,6 +457,36 @@ class SpeedManager {
     return update
   }
 
+  /** 跑一次后端命令并应用兜底超时。
+   *
+   *  槽只在命令真正 settle 后归还:前端兜底先返回时后端可能仍在切槽组,
+   *  立刻归还会让下一个节点借到同一槽,两次下载互相抢选择,读数不可信。 */
+  private async raceCommand(
+    slot: number | null,
+    apiName: string,
+    url: string,
+    windowSecs: number,
+    maxBytes?: number,
+  ): Promise<SpeedTestResult | number> {
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined
+    // maxBytes 归一为 null:serde Option 收到 None 即不限流量。
+    const command =
+      slot != null
+        ? speedtestNodeViaSlot(slot, apiName, url, windowSecs, maxBytes ?? null)
+        : speedtestNode(apiName, url, windowSecs, maxBytes ?? null)
+    const settled = command.finally(() => {
+      if (fallbackTimer) clearTimeout(fallbackTimer)
+      if (slot != null) this.releaseSlot(slot)
+    })
+    const fallback = new Promise<number>((resolve) => {
+      fallbackTimer = setTimeout(
+        () => resolve(SPEED_TIMEOUT),
+        speedtestCommandBudgetMs(windowSecs),
+      )
+    })
+    return Promise.race([settled, fallback])
+  }
+
   private async measureSpeed(
     member: InteractableProxyMember,
     group: string,
@@ -474,23 +512,24 @@ class SpeedManager {
     const slot = member.kind === 'node' ? await this.acquireSlot() : null
 
     try {
-      // 前端兜底超时仅防异常时滞留测量中,归入超时态。
-      const fallback = new Promise<number>((resolve) => {
-        setTimeout(() => resolve(SPEED_TIMEOUT), windowSecs * 1000 + 10_000)
-      })
-
-      // maxBytes 归一为 null:serde Option 收到 None 即不限流量。
-      const run =
-        slot != null
-          ? speedtestNodeViaSlot(
-              slot,
-              apiName,
-              url,
-              windowSecs,
-              maxBytes ?? null,
-            )
-          : speedtestNode(apiName, url, windowSecs, maxBytes ?? null)
-      const result = await Promise.race([run, fallback])
+      let result: SpeedTestResult | number
+      try {
+        result = await this.raceCommand(
+          slot,
+          apiName,
+          url,
+          windowSecs,
+          maxBytes,
+        )
+      } catch (error) {
+        if (slot == null || !isChannelUnavailableError(error)) throw error
+        // 槽通道不可用(内核未重载/槽组缺节点/绑组超时)只回退一次 GLOBAL:
+        // 仍失败就由下方兜底落失败态,避免同一节点反复消耗流量。
+        debugLog(
+          `[SpeedManager] 测速槽通道不可用，回退 GLOBAL 通道，代理: ${name}`,
+        )
+        result = await this.raceCommand(null, apiName, url, windowSecs, maxBytes)
+      }
 
       let update: SpeedUpdate
       if (typeof result === 'number') {
@@ -510,12 +549,10 @@ class SpeedManager {
     } catch (error) {
       const elapsed = await padToMinDisplayMs(startTime)
       console.error(`[SpeedManager] 速度测试出错，代理: ${name}`, error)
-      // 0 即失败态:后端下载错误/HTTP 非 2xx/窗口内 0 字节,不滞留测量中。
+      // 0 即失败态:后端下载错误/HTTP 非 2xx/窗口内 0 字节/样本不足,不滞留测量中。
       const update = this.setSpeed(name, group, 0, { elapsed })
       this.persistResult(member, update)
       return update
-    } finally {
-      this.releaseSlot(slot)
     }
   }
 

@@ -91,8 +91,8 @@ describe('状态转换', () => {
         'https://example.com/file',
         1,
       )
-      // 500ms 补齐 + 兜底超时。
-      await vi.advanceTimersByTimeAsync(1000 + 10_000 + 1000)
+      // 兜底时限 = 建连窗口 + 传输窗口 + 10s 余量;再留 1s 补齐展示。
+      await vi.advanceTimersByTimeAsync(2 * 1000 + 10_000 + 1000)
 
       const update = await pending
       expect(update.speed).toBe(SPEED_TIMEOUT)
@@ -126,6 +126,62 @@ describe('状态转换', () => {
       expect.any(Number),
       null,
     )
+  })
+})
+
+describe('测速槽与通道回退', () => {
+  const slots = [9700, null, null, null, null, null, null, null]
+
+  test('槽端口可用时单项走槽命令,不切 GLOBAL', async () => {
+    const { speedtestSlotPorts, speedtestNodeViaSlot } = await import(
+      '@/services/cmds'
+    )
+    vi.mocked(speedtestSlotPorts).mockResolvedValueOnce(slots)
+
+    const update = await speedManager.checkSpeed(node('slotted'), 'g')
+
+    expect(update.speed).toBe(1_000_000)
+    expect(speedtestNodeViaSlot).toHaveBeenCalledWith(
+      0,
+      'slotted',
+      expect.any(String),
+      expect.any(Number),
+      null,
+    )
+  })
+
+  test('槽通道不可用 → 回退 GLOBAL 通道重测一次', async () => {
+    const { speedtestSlotPorts, speedtestNodeViaSlot, speedtestNode } =
+      await import('@/services/cmds')
+    vi.mocked(speedtestSlotPorts).mockResolvedValueOnce(slots)
+    vi.mocked(speedtestNodeViaSlot).mockRejectedValueOnce({
+      code: 'SPEEDTEST_CHANNEL_UNAVAILABLE',
+      detail: '测速槽未就绪',
+    })
+
+    const update = await speedManager.checkSpeed(node('fallback'), 'g')
+
+    expect(update.speed).toBe(1_000_000)
+    expect(speedtestNode).toHaveBeenCalledWith(
+      'fallback',
+      expect.any(String),
+      expect.any(Number),
+      null,
+    )
+  })
+
+  test('下载失败不是通道问题,不回退 GLOBAL', async () => {
+    const { speedtestSlotPorts, speedtestNodeViaSlot, speedtestNode } =
+      await import('@/services/cmds')
+    vi.mocked(speedtestSlotPorts).mockResolvedValueOnce(slots)
+    vi.mocked(speedtestNodeViaSlot).mockRejectedValueOnce(
+      new Error('SPEEDTEST_FAILED'),
+    )
+
+    const update = await speedManager.checkSpeed(node('no-fallback'), 'g')
+
+    expect(update.speed).toBe(0)
+    expect(speedtestNode).not.toHaveBeenCalled()
   })
 })
 
