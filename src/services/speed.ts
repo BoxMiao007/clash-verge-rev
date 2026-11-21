@@ -481,7 +481,11 @@ class SpeedManager {
     const fallback = new Promise<number>((resolve) => {
       fallbackTimer = setTimeout(
         () => resolve(SPEED_TIMEOUT),
-        speedtestCommandBudgetMs(windowSecs),
+        speedtestCommandBudgetMs(
+          windowSecs,
+          // GLOBAL 路径多出读选择与恢复两次控制器调用,预算按通道分别计算。
+          slot != null ? 'slot' : 'global',
+        ),
       )
     })
     return Promise.race([settled, fallback])

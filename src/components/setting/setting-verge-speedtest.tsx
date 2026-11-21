@@ -15,7 +15,7 @@ import {
   DEFAULT_SPEEDTEST_URL,
   DEFAULT_SPEEDTEST_WINDOW_SECS,
   MIN_SPEEDTEST_DURATION_SECS,
-  SPEEDTEST_URL_PRESETS,
+  SPEEDTEST_URL_PRESET_OPTIONS,
   clampSpeedtestConcurrency,
   clampSpeedtestDurationSecs,
   resolveSpeedtestConcurrency,
@@ -80,14 +80,14 @@ const SettingVergeSpeedtest = ({ onError }: Props) => {
       return
     }
     setCustomMode(false)
-    const preset = SPEEDTEST_URL_PRESETS.find((item) => item.id === id)
+    const preset = SPEEDTEST_URL_PRESET_OPTIONS.find((item) => item.id === id)
     if (preset) await commitUrl(preset.url)
   })
 
   const currentUrl = default_speedtest_url ?? ''
   const currentPresetId = customMode
     ? 'custom'
-    : (SPEEDTEST_URL_PRESETS.find((preset) => preset.url === currentUrl.trim())
+    : (SPEEDTEST_URL_PRESET_OPTIONS.find((preset) => preset.url === currentUrl.trim())
         ?.id ?? 'custom')
 
   return (
@@ -116,15 +116,18 @@ const SettingVergeSpeedtest = ({ onError }: Props) => {
           <TextField
             select
             size="small"
-            sx={{ width: 150 }}
+            sx={{ width: 190 }}
             value={currentPresetId}
             onChange={(e) => void onSelectPreset(e.target.value)}
           >
-            {SPEEDTEST_URL_PRESETS.map((preset) => (
+            {SPEEDTEST_URL_PRESET_OPTIONS.map((preset) => (
               <MenuItem key={preset.id} value={preset.id}>
                 {t(preset.labelKey)}
-                {/* 星标只表达“推荐优先”,不新增文案,避免为单个符号铺 14 种语言。 */}
-                {preset.recommended ? ' ★' : ''}
+                {preset.recommended
+                  ? ` · ${t(
+                      'settings.components.verge.speedtest.urlPresets.recommended',
+                    )}`
+                  : ''}
               </MenuItem>
             ))}
             <MenuItem value="custom">

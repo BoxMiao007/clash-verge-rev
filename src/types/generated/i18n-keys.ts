@@ -527,6 +527,7 @@ export const translationKeys = [
   'settings.components.verge.speedtest.urlPresets.cachefly',
   'settings.components.verge.speedtest.urlPresets.tele2',
   'settings.components.verge.speedtest.urlPresets.custom',
+  'settings.components.verge.speedtest.urlPresets.recommended',
   'settings.components.verge.advanced.title',
   'settings.components.verge.advanced.tooltips.backupInfo',
   'settings.components.verge.advanced.tooltips.openConfDir',

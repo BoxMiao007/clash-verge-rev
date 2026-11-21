@@ -6,6 +6,7 @@ import {
   MAX_SPEEDTEST_DURATION_SECS,
   MAX_SPEEDTEST_MAX_MB,
   MIN_SPEEDTEST_DURATION_SECS,
+  SPEEDTEST_URL_PRESET_OPTIONS,
   SPEEDTEST_URL_PRESETS,
   SPEED_TESTING,
   SPEED_TIMEOUT,
@@ -98,7 +99,7 @@ describe('默认参数', () => {
 })
 
 describe('SPEEDTEST_URL_PRESETS', () => {
-  test('全部内置源保留,推荐优先项置顶', () => {
+  test('全部内置源保留', () => {
     expect(SPEEDTEST_URL_PRESETS.map((preset) => preset.id)).toEqual([
       'google',
       'ovh',
@@ -112,7 +113,19 @@ describe('SPEEDTEST_URL_PRESETS', () => {
         (preset) => preset.id,
       ),
     ).toEqual(['google', 'ovh'])
-    expect(SPEEDTEST_URL_PRESETS[0].recommended).toBe(true)
+  })
+
+  test('展示顺序按推荐标志置顶,不依赖手工数组顺序', () => {
+    expect(SPEEDTEST_URL_PRESET_OPTIONS.map((preset) => preset.id)).toEqual([
+      'google',
+      'ovh',
+      'cloudflare',
+      'hetzner',
+      'cachefly',
+      'tele2',
+    ])
+    expect(SPEEDTEST_URL_PRESET_OPTIONS.slice(0, 2).every((p) => p.recommended))
+      .toBe(true)
   })
 
   test('URL 均为 http/https 且互不重复', () => {
@@ -125,10 +138,16 @@ describe('SPEEDTEST_URL_PRESETS', () => {
 })
 
 describe('speedtestCommandBudgetMs', () => {
-  test('后端两段窗口各以测速时长封顶,再加 10s 余量', () => {
-    expect(speedtestCommandBudgetMs(1)).toBe(12_000)
-    expect(speedtestCommandBudgetMs(5)).toBe(20_000)
-    expect(speedtestCommandBudgetMs(30)).toBe(70_000)
+  test('槽通道:两段窗口 + 一次控制器调用 + 余量', () => {
+    expect(speedtestCommandBudgetMs(1, 'slot')).toBe(17_000)
+    expect(speedtestCommandBudgetMs(5, 'slot')).toBe(25_000)
+    expect(speedtestCommandBudgetMs(30, 'slot')).toBe(75_000)
+  })
+
+  test('GLOBAL 通道:额外覆盖读取、切换与恢复三次控制器调用', () => {
+    expect(speedtestCommandBudgetMs(1, 'global')).toBe(27_000)
+    expect(speedtestCommandBudgetMs(5, 'global')).toBe(35_000)
+    expect(speedtestCommandBudgetMs(30, 'global')).toBe(85_000)
   })
 })
 

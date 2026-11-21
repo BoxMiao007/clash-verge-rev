@@ -822,6 +822,7 @@ export interface TranslationResources {
               google: string
               hetzner: string
               ovh: string
+              recommended: string
               tele2: string
             }
           }

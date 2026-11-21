@@ -485,7 +485,7 @@ export type IVerge_Deserialize = {
    *  解析语义见前端 src/utils/speed.ts 与 feat/speedtest.rs(两处同步约定)。
    */
   default_speedtest_max_mb?: number | null
-  /**  并行测速并发数(ADR-0005):1 = 逐个测速,默认 4(1–8)。 */
+  /**  并行测速并发数(ADR-0005):即唯一的并行开关,1 = 逐个测速,默认 4(1–8)。 */
   default_speedtest_concurrency?: number | null
   enable_auto_delay_detection?: boolean | null
   /**  自动检测当前节点延迟的间隔（分钟） */
@@ -586,7 +586,7 @@ export type IVerge_Serialize = {
    *  解析语义见前端 src/utils/speed.ts 与 feat/speedtest.rs(两处同步约定)。
    */
   default_speedtest_max_mb: number | null
-  /**  并行测速并发数(ADR-0005):1 = 逐个测速,默认 4(1–8)。 */
+  /**  并行测速并发数(ADR-0005):即唯一的并行开关,1 = 逐个测速,默认 4(1–8)。 */
   default_speedtest_concurrency: number | null
   enable_auto_delay_detection: boolean | null
   /**  自动检测当前节点延迟的间隔（分钟） */
@@ -1146,9 +1146,9 @@ export type SidecarFailureSnapshot_Serialize = {
  *  字段名,前端按此契约读取,见下方契约测试)。
  */
 export type SpeedTestResult = {
-  /**  窗口内实际收到的字节数(解压后)。 */
+  /**  窗口内实际收到的网络字节数(客户端禁用自动解压,不按解压后字节计)。 */
   bytes: number
-  /**  实际用时(毫秒),含连接与 TTFB。 */
+  /**  传输用时(毫秒),从响应头到达起算,不含连接、TLS 握手与 TTFB。 */
   elapsedMs: number
   /**  速度 = 已下载字节 ÷ 实际用时(字节/秒)。 */
   speedBps: number
