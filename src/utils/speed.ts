@@ -136,15 +136,11 @@ export interface SpeedtestUrlPreset {
   url: string
 }
 
-/** 预设源必须实测可达且文件足够大:小文件会触发后端「样本不足」,
- *  实测返回 403/DNS 失败/连接超时的旧源(Cloudflare 200MB、cachefly、tele2)已移除。 */
+/** 预设源必须实测可达且文件足够大:小文件会触发后端「样本不足」。
+ *  用本 fork 的订阅节点实测:Google/OVH 稳定;Cloudflare 即使把 bytes 从 200MB
+ *  降到 50MB 仍会被限速/风控返回 429,Hetzner/Cachefly/Tele2 则 DNS 失败或超时,
+ *  这些源已从预设移除,只保留自定义入口让用户按自身网络补源。 */
 export const SPEEDTEST_URL_PRESETS: readonly SpeedtestUrlPreset[] = [
-  {
-    id: 'cloudflare',
-    labelKey: 'settings.components.verge.speedtest.urlPresets.cloudflare',
-    // __down 的 bytes 上限约 50MB,100MB/200MB 会直接 403。
-    url: 'https://speed.cloudflare.com/__down?bytes=50000000',
-  },
   {
     id: 'google',
     labelKey: 'settings.components.verge.speedtest.urlPresets.google',
