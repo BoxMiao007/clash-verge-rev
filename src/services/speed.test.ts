@@ -16,7 +16,7 @@ vi.mock('@/services/cmds', () => ({
 }))
 
 import type { InteractableProxyMember } from '@/types/proxy-view'
-import { SPEED_TIMEOUT } from '@/utils/speed'
+import { SPEED_TIMEOUT, speedtestCommandBudgetMs } from '@/utils/speed'
 
 import speedManager from './speed'
 
@@ -91,8 +91,10 @@ describe('状态转换', () => {
         'https://example.com/file',
         1,
       )
-      // 兜底时限 = 建连窗口 + 传输窗口 + 10s 余量;再留 1s 补齐展示。
-      await vi.advanceTimersByTimeAsync(2 * 1000 + 10_000 + 1000)
+      // 无可用槽时走 GLOBAL 通道,兜底时限含三次控制器调用;再留 1s 补齐展示。
+      await vi.advanceTimersByTimeAsync(
+        speedtestCommandBudgetMs(1, 'global') + 1000,
+      )
 
       const update = await pending
       expect(update.speed).toBe(SPEED_TIMEOUT)

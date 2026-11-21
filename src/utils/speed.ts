@@ -117,10 +117,23 @@ export const resolveSpeedtestConcurrency = (
   return clampSpeedtestConcurrency(configured)
 }
 
-/** 前端兜底时限:后端先以 window 等待响应头,再以 window 下载,另留 10s 余量。
- *  两段各自受限,所以不能沿用旧的「窗口 + 10s」——30s 窗口会在后端仍在测速时误判超时。 */
-export const speedtestCommandBudgetMs = (windowSecs: number): number =>
-  windowSecs * 2_000 + 10_000
+/** 后端控制器调用上限;与 src-tauri/src/feat/speedtest.rs 的 CONTROLLER_TIMEOUT 对齐。
+ *  跨语言无法共享常量,两处需同步修改。 */
+const SPEEDTEST_CONTROLLER_TIMEOUT_MS = 5_000
+/** 两段下载窗口之外的收尾余量。 */
+const SPEEDTEST_TRANSFER_GRACE_MS = 10_000
+
+/** 前端兜底时限:两段下载窗口 + 对应通道的控制器调用上限 + 收尾余量。
+ *
+ *  槽通道只有一次绑组调用;GLOBAL 通道要读当前选择、切换、恢复,共三次。
+ *  按通道分别计算,避免 GLOBAL 路径在慢控制器下被前端提前判成超时。 */
+export const speedtestCommandBudgetMs = (
+  windowSecs: number,
+  channel: 'slot' | 'global',
+): number =>
+  windowSecs * 2_000 +
+  (channel === 'global' ? 3 : 1) * SPEEDTEST_CONTROLLER_TIMEOUT_MS +
+  SPEEDTEST_TRANSFER_GRACE_MS
 
 /** 并行测速槽组的名字前缀(与后端 feat/speedtest.rs 保持一致);前端据此隐藏内部组。 */
 export const SPEEDTEST_SLOT_GROUP_PREFIX = 'verge-speedtest-slot-'
@@ -134,7 +147,7 @@ export interface SpeedtestUrlPreset {
   /** i18n 键,展示时按当前语言取文案。 */
   labelKey: string
   url: string
-  /** 推荐优先可用:真实订阅节点实测稳定,列表置顶并带星标。 */
+  /** 推荐优先可用:真实订阅节点实测稳定,列表置顶并标注“推荐”。 */
   recommended?: boolean
 }
 
@@ -177,6 +190,14 @@ export const SPEEDTEST_URL_PRESETS: readonly SpeedtestUrlPreset[] = [
     url: 'https://speedtest.tele2.net/100MB.zip',
   },
 ] as const
+
+/** 展示顺序:推荐项按标志置顶,其余保持声明顺序;不再手工维护第二份顺序。 */
+export const SPEEDTEST_URL_PRESET_OPTIONS = [
+  ...SPEEDTEST_URL_PRESETS,
+].sort(
+  (left, right) =>
+    Number(Boolean(right.recommended)) - Number(Boolean(left.recommended)),
+)
 
 /** 测速时长允许范围(秒):下限保证有数据可算,上限限制整组测速的流量消耗。
  *  后端 src-tauri/src/feat/speedtest.rs 持有同一份界限做服务端校验,两处需同步修改。 */

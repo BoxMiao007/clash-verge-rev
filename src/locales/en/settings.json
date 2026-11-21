@@ -200,7 +200,8 @@
           "hetzner": "Hetzner",
           "cachefly": "Cachefly",
           "tele2": "Tele2",
-          "custom": "Custom"
+          "custom": "Custom",
+          "recommended": "Recommended"
         }
       },
       "advanced": {
