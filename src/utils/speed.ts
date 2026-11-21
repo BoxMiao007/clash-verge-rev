@@ -117,6 +117,11 @@ export const resolveSpeedtestConcurrency = (
   return clampSpeedtestConcurrency(configured)
 }
 
+/** 前端兜底时限:后端先以 window 等待响应头,再以 window 下载,另留 10s 余量。
+ *  两段各自受限,所以不能沿用旧的「窗口 + 10s」——30s 窗口会在后端仍在测速时误判超时。 */
+export const speedtestCommandBudgetMs = (windowSecs: number): number =>
+  windowSecs * 2_000 + 10_000
+
 /** 并行测速槽组的名字前缀(与后端 feat/speedtest.rs 保持一致);前端据此隐藏内部组。 */
 export const SPEEDTEST_SLOT_GROUP_PREFIX = 'verge-speedtest-slot-'
 
@@ -131,11 +136,14 @@ export interface SpeedtestUrlPreset {
   url: string
 }
 
+/** 预设源必须实测可达且文件足够大:小文件会触发后端「样本不足」,
+ *  实测返回 403/DNS 失败/连接超时的旧源(Cloudflare 200MB、cachefly、tele2)已移除。 */
 export const SPEEDTEST_URL_PRESETS: readonly SpeedtestUrlPreset[] = [
   {
     id: 'cloudflare',
     labelKey: 'settings.components.verge.speedtest.urlPresets.cloudflare',
-    url: 'https://speed.cloudflare.com/__down?bytes=200000000',
+    // __down 的 bytes 上限约 50MB,100MB/200MB 会直接 403。
+    url: 'https://speed.cloudflare.com/__down?bytes=50000000',
   },
   {
     id: 'google',
@@ -146,21 +154,6 @@ export const SPEEDTEST_URL_PRESETS: readonly SpeedtestUrlPreset[] = [
     id: 'ovh',
     labelKey: 'settings.components.verge.speedtest.urlPresets.ovh',
     url: 'https://proof.ovh.net/files/100Mb.dat',
-  },
-  {
-    id: 'hetzner',
-    labelKey: 'settings.components.verge.speedtest.urlPresets.hetzner',
-    url: 'https://speed.hetzner.de/100MB.bin',
-  },
-  {
-    id: 'cachefly',
-    labelKey: 'settings.components.verge.speedtest.urlPresets.cachefly',
-    url: 'https://cachefly.cachefly.net/100mb.test',
-  },
-  {
-    id: 'tele2',
-    labelKey: 'settings.components.verge.speedtest.urlPresets.tele2',
-    url: 'https://speedtest.tele2.net/100MB.zip',
   },
 ] as const
 

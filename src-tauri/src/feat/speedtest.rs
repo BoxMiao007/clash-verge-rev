@@ -48,14 +48,34 @@ const MB_BYTES: u64 = 1024 * 1024;
 const MIN_SPEEDTEST_MAX_MB: u64 = 1;
 const MAX_SPEEDTEST_MAX_MB: u64 = 1024;
 
+/// 控制器 API 调用(读/切组)的等待上限:不限时会让一次测速永远占着测速槽,
+/// 前端兜底超时返回后,后端仍在切组,后续借用同一槽的节点会被串味。
+const CONTROLLER_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// EOF 提前结束时的最小有效样本量(字节)。小于该值说明测速源内容过小
+/// (典型:把订阅 YAML 当成测速地址),继续计速只是无意义的短样本读数。
+const MIN_EOF_SAMPLE_BYTES: u64 = 1024 * 1024;
+
+/// 测速通道不可用的错误类型,供命令层映射为独立错误码、前端据此回退 GLOBAL 通道。
+#[derive(Debug)]
+pub struct SpeedtestChannelUnavailable(pub String);
+
+impl std::fmt::Display for SpeedtestChannelUnavailable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for SpeedtestChannelUnavailable {}
+
 /// IPC 返回给前端的结构:与仓库约定一致用驼峰键(Tauri 不改写命令返回值的
 /// 字段名,前端按此契约读取,见下方契约测试)。
 #[derive(Debug, Clone, serde::Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SpeedTestResult {
-    /// 窗口内实际收到的字节数(解压后)。
+    /// 窗口内实际收到的网络字节数(客户端禁用自动解压,不按解压后字节计)。
     pub bytes: u64,
-    /// 实际用时(毫秒),含连接与 TTFB。
+    /// 传输用时(毫秒),从响应头到达起算,不含连接、TLS 握手与 TTFB。
     pub elapsed_ms: u64,
     /// 速度 = 已下载字节 ÷ 实际用时(字节/秒)。
     pub speed_bps: u64,
@@ -344,11 +364,7 @@ pub fn inject_speedtest_slots(config: &mut Mapping) {
 
     let occupied = collect_occupied_ports_excluding_slot_listeners(config);
     let Some(ports) = probe_free_slot_ports(&occupied, SPEEDTEST_SLOT_COUNT as usize) else {
-        logging!(
-            warn,
-            Type::Core,
-            "下载测速:并行槽端口不足,本次不注入并行测速能力"
-        );
+        logging!(warn, Type::Core, "下载测速:并行槽端口不足,本次不注入并行测速能力");
         remove_speedtest_slots(config);
         return;
     };
@@ -371,11 +387,7 @@ pub fn inject_speedtest_slots(config: &mut Mapping) {
     config.insert("listeners".into(), Value::Sequence(listeners));
 
     inject_speedtest_slot_groups(config);
-    logging!(
-        debug,
-        Type::Core,
-        "下载测速:注入 {SPEEDTEST_SLOT_COUNT} 个并行测速槽"
-    );
+    logging!(debug, Type::Core, "下载测速:注入 {SPEEDTEST_SLOT_COUNT} 个并行测速槽");
 }
 
 /// 移除本模块注入的槽 listener 与槽组(用户条目不动)。
@@ -582,15 +594,21 @@ struct MihomoGlobalOps;
 
 impl GlobalProxyOps for MihomoGlobalOps {
     async fn global_now(&self) -> Result<Option<String>> {
-        Ok(Handle::mihomo()
-            .get_proxy_by_name("GLOBAL")
+        // 控制器无响应时不能无限等待:命令会一直挂住,前端兜底超时后后端仍在跑。
+        let global = tokio::time::timeout(CONTROLLER_TIMEOUT, Handle::mihomo().get_proxy_by_name("GLOBAL"))
             .await
-            .map(|global| global.now)?)
+            .map_err(|_| anyhow!("读取 GLOBAL 超时(超过 {CONTROLLER_TIMEOUT:?})"))??;
+        Ok(global.now)
     }
 
     async fn select_global(&self, node: &str) -> Result<()> {
         // 插件错误经 ? 归一到 anyhow::Error,与 trait 签名一致。
-        Handle::mihomo().select_node_for_group("GLOBAL", node).await?;
+        tokio::time::timeout(
+            CONTROLLER_TIMEOUT,
+            Handle::mihomo().select_node_for_group("GLOBAL", node),
+        )
+        .await
+        .map_err(|_| anyhow!("切换 GLOBAL 超时(超过 {CONTROLLER_TIMEOUT:?})"))??;
         Ok(())
     }
 }
@@ -698,6 +716,9 @@ fn validate_url(url: &str) -> Result<()> {
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
         bail!("测速 URL 仅支持 http/https: {url}");
     }
+    if parsed.host_str().is_none() {
+        bail!("测速 URL 缺少主机名: {url}");
+    }
     Ok(())
 }
 
@@ -726,13 +747,17 @@ fn build_download_client(port: u16) -> Result<reqwest::Client> {
     let proxy = reqwest::Proxy::all(format!("http://127.0.0.1:{port}"))?;
     Ok(reqwest::Client::builder()
         .proxy(proxy)
-        // 不设总超时:下载窗口由 deadline 自行控制。
+        // 速度必须按网络字节计:关闭 reqwest 的透明解压,避免把解压后字节当链路吞吐。
+        .gzip(false)
+        // 不设总超时:连接与下载窗口由 timed_download 的 deadline 分段控制。
         .build()?)
 }
 
-/// 限时下载:窗口内持续读取响应体,窗口耗尽、达到测速流量上限或 EOF 即止。
+/// 限时下载:响应头到达后开始传输窗口,窗口耗尽、达到流量上限或 EOF 即止。
 ///
-/// 返回 (字节数, 实际用时)。连接失败、响应错误、传输中断均返回 Err;
+/// 连接、TLS 握手与 TTFB 单独限时(同 window),不计入传输用时——把建连耗时
+/// 算进吞吐会系统性压低读数(默认 5s 窗口下,慢节点可能被压低一两成)。
+/// 返回 (字节数, 传输用时)。连接失败、响应错误、传输中断均返回 Err;
 /// 窗口耗尽与达标截断都不是错误——已收到的字节参与计速,按实际数据计。
 async fn timed_download(
     client: &reqwest::Client,
@@ -740,14 +765,22 @@ async fn timed_download(
     window: Duration,
     max_bytes: Option<u64>,
 ) -> Result<(u64, Duration)> {
-    let start = Instant::now();
-    let deadline = tokio::time::Instant::from_std(start + window);
+    let connect_start = Instant::now();
+    let connect_deadline = tokio::time::Instant::from_std(connect_start + window);
 
-    let response = match tokio::time::timeout_at(deadline, client.get(url).send()).await {
+    let response = match tokio::time::timeout_at(
+        connect_deadline,
+        client
+            .get(url)
+            .header(reqwest::header::ACCEPT_ENCODING, "identity")
+            .send(),
+    )
+    .await
+    {
         Ok(result) => result?,
         Err(_) => {
-            let elapsed = start.elapsed();
-            // 窗口内连 TTFB 都没有:视为未收到数据,交由调用方落失败态。
+            let elapsed = connect_start.elapsed();
+            // 窗口内连响应头都没有:视为未收到数据,交由调用方落失败态。
             return Ok((0, elapsed));
         }
     };
@@ -755,14 +788,20 @@ async fn timed_download(
         bail!("测速下载响应异常: HTTP {}", response.status());
     }
 
+    let start = Instant::now();
+    let deadline = tokio::time::Instant::from_std(start + window);
     let mut bytes: u64 = 0;
+    let mut ended_by_eof = false;
     let mut response = response;
     loop {
         match tokio::time::timeout_at(deadline, response.chunk()).await {
             // 窗口耗尽:正常结束,已收字节参与计速。
             Err(_) => break,
             Ok(chunk) => {
-                let Some(chunk) = chunk? else { break };
+                let Some(chunk) = chunk? else {
+                    ended_by_eof = true;
+                    break;
+                };
                 bytes += chunk.len() as u64;
                 // 达到流量上限:提前结束,不引入新的测量状态。末块可能略超上限,
                 // 按实际收到字节计速,不回写截断值。
@@ -771,6 +810,11 @@ async fn timed_download(
                 }
             }
         }
+    }
+
+    // 小文件(如误填订阅 YAML)会在窗口内瞬间 EOF:短样本算出的速度没有比较价值。
+    if ended_by_eof && bytes < MIN_EOF_SAMPLE_BYTES {
+        bail!("测速源内容过小({bytes} 字节),样本不足,请换用大文件测速地址");
     }
 
     Ok((bytes, start.elapsed()))
@@ -849,14 +893,26 @@ pub async fn speedtest_node_via_slot(
         .config
         .as_ref()
         .ok_or_else(|| anyhow!("运行时配置尚未生成,无法执行下载测速"))?;
-    let port = speedtest_slot_port(config, slot).ok_or_else(|| anyhow!("测速槽 {slot} 未就绪,请重启内核后重试"))?;
+    let port = speedtest_slot_port(config, slot)
+        .ok_or_else(|| SpeedtestChannelUnavailable(format!("测速槽 {slot} 未就绪,请重启内核后重试")))?;
     let group = speedtest_slot_name(slot);
 
     // 先绑定槽组再建客户端:绑定失败即报错,不做无目标的下载。
-    Handle::mihomo()
-        .select_node_for_group(&group, &name)
-        .await
-        .context("测速槽绑定节点失败")?;
+    // 通道类失败用独立错误类型,命令层可映射成错误码,前端据此回退 GLOBAL 通道。
+    let bound = tokio::time::timeout(
+        CONTROLLER_TIMEOUT,
+        Handle::mihomo().select_node_for_group(&group, &name),
+    )
+    .await;
+    match bound {
+        Ok(Ok(())) => {}
+        Ok(Err(err)) => {
+            return Err(SpeedtestChannelUnavailable(format!("测速槽绑定节点失败: {err}")).into());
+        }
+        Err(_) => {
+            return Err(SpeedtestChannelUnavailable(format!("测速槽绑定节点超时(超过 {CONTROLLER_TIMEOUT:?})")).into());
+        }
+    }
 
     let client = build_download_client(port)?;
     let (bytes, elapsed) = timed_download(&client, &url, window, max_bytes).await?;
@@ -1017,6 +1073,97 @@ mod tests {
         );
     }
 
+    /// 本地最小 HTTP 服务器:延迟 ttfb 后写响应头,再按参数写 body 并关闭连接。
+    /// 用真实套接字验证计时与样本语义,不引入外部 mock 依赖。
+    async fn spawn_http_server(
+        ttfb: Duration,
+        chunk_size: usize,
+        chunk_delay: Duration,
+        chunks: usize,
+    ) -> (std::net::SocketAddr, tokio::task::JoinHandle<std::string::String>) {
+        #[allow(clippy::unwrap_used)]
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        #[allow(clippy::unwrap_used)]
+        let addr = listener.local_addr().unwrap();
+        let handle = tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+            #[allow(clippy::unwrap_used)]
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut headers = Vec::new();
+            let mut buf = [0u8; 4096];
+            loop {
+                #[allow(clippy::unwrap_used)]
+                let read = socket.read(&mut buf).await.unwrap();
+                if read == 0 {
+                    break;
+                }
+                headers.extend_from_slice(&buf[..read]);
+                if headers.windows(4).any(|window| window == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            tokio::time::sleep(ttfb).await;
+            #[allow(clippy::unwrap_used)]
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/octet-stream\r\n\r\n")
+                .await
+                .unwrap();
+            let body = vec![7u8; chunk_size];
+            for _ in 0..chunks {
+                #[allow(clippy::unwrap_used)]
+                socket.write_all(&body).await.unwrap();
+                tokio::time::sleep(chunk_delay).await;
+            }
+            let _ = socket.shutdown().await;
+            std::string::String::from_utf8_lossy(&headers).into_owned()
+        });
+        (addr, handle)
+    }
+
+    /// 计时从响应头到达开始:TTFB 再久也不应挤占传输窗口,也不应要求 identity 之外
+    /// 的编码协商——请求必须显式要求 identity,客户端才按网络字节计速。
+    #[tokio::test]
+    #[allow(clippy::unwrap_used)]
+    async fn timed_download_starts_window_after_headers() {
+        let (addr, server) = spawn_http_server(Duration::from_millis(800), 1024, Duration::from_millis(200), 5).await;
+        let client = reqwest::Client::builder().build().unwrap();
+        let url = format!("http://{addr}/file.bin");
+        let (bytes, elapsed) = timed_download(&client, &url, Duration::from_secs(1), None)
+            .await
+            .unwrap();
+
+        assert!(bytes >= 3 * 1024, "TTFB 之后的传输窗口应收到多块数据,实际 {bytes} 字节");
+        assert!(
+            elapsed >= Duration::from_millis(800),
+            "传输计时应覆盖完整窗口,实际 {elapsed:?}"
+        );
+        let request_headers = server.await.unwrap();
+        assert!(
+            request_headers
+                .to_ascii_lowercase()
+                .contains("accept-encoding: identity"),
+            "必须显式要求 identity,避免按解压后字节计速: {request_headers}"
+        );
+    }
+
+    /// 小文件(如误填订阅 YAML)在窗口内 EOF:短样本没有比较价值,明确报样本不足。
+    #[tokio::test]
+    #[allow(clippy::unwrap_used)]
+    async fn timed_download_rejects_tiny_eof_sample() {
+        let (addr, server) = spawn_http_server(Duration::ZERO, 1024, Duration::ZERO, 100).await;
+        let client = reqwest::Client::builder().build().unwrap();
+        let url = format!("http://{addr}/tiny.yaml");
+        let err = timed_download(&client, &url, Duration::from_secs(1), None)
+            .await
+            .unwrap_err();
+
+        assert!(
+            format!("{err}").contains("样本不足"),
+            "小文件必须报样本不足,实际错误: {err}"
+        );
+        let _ = server.await;
+    }
+
     fn test_proxies() -> Value {
         let mut proxy = Mapping::new();
         proxy.insert("name".into(), "n1".into());
@@ -1159,7 +1306,11 @@ mod tests {
             "用户组保留"
         );
         let listeners = config.get("listeners").and_then(Value::as_sequence).unwrap();
-        assert_eq!(listeners.len(), SPEEDTEST_SLOT_COUNT as usize, "重复注入不产生重复 listener");
+        assert_eq!(
+            listeners.len(),
+            SPEEDTEST_SLOT_COUNT as usize,
+            "重复注入不产生重复 listener"
+        );
     }
 
     #[test]
