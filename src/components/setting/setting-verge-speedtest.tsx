@@ -123,6 +123,8 @@ const SettingVergeSpeedtest = ({ onError }: Props) => {
             {SPEEDTEST_URL_PRESETS.map((preset) => (
               <MenuItem key={preset.id} value={preset.id}>
                 {t(preset.labelKey)}
+                {/* 星标只表达“推荐优先”,不新增文案,避免为单个符号铺 14 种语言。 */}
+                {preset.recommended ? ' ★' : ''}
               </MenuItem>
             ))}
             <MenuItem value="custom">
