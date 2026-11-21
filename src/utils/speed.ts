@@ -134,22 +134,47 @@ export interface SpeedtestUrlPreset {
   /** i18n 键,展示时按当前语言取文案。 */
   labelKey: string
   url: string
+  /** 推荐优先可用:真实订阅节点实测稳定,列表置顶并带星标。 */
+  recommended?: boolean
 }
 
-/** 预设源必须实测可达且文件足够大:小文件会触发后端「样本不足」。
- *  用本 fork 的订阅节点实测:Google/OVH 稳定;Cloudflare 即使把 bytes 从 200MB
- *  降到 50MB 仍会被限速/风控返回 429,Hetzner/Cachefly/Tele2 则 DNS 失败或超时,
- *  这些源已从预设移除,只保留自定义入口让用户按自身网络补源。 */
+/** 内置源全部保留:实测失败可能来自节点线路或地区网络,不能据此判定源失效。
+ *  推荐位只标记真实订阅节点实测稳定、大文件且无风控的 Google 与 OVH;其余为备选,
+ *  Cloudflare 把 bytes 收敛到 50MB(200MB 会直接 403)。 */
 export const SPEEDTEST_URL_PRESETS: readonly SpeedtestUrlPreset[] = [
   {
     id: 'google',
     labelKey: 'settings.components.verge.speedtest.urlPresets.google',
     url: DEFAULT_SPEEDTEST_URL,
+    recommended: true,
   },
   {
     id: 'ovh',
     labelKey: 'settings.components.verge.speedtest.urlPresets.ovh',
     url: 'https://proof.ovh.net/files/100Mb.dat',
+    recommended: true,
+  },
+  {
+    id: 'cloudflare',
+    labelKey: 'settings.components.verge.speedtest.urlPresets.cloudflare',
+    // __down 的 bytes 上限约 50MB,100MB/200MB 会直接 403。
+    url: 'https://speed.cloudflare.com/__down?bytes=50000000',
+  },
+  {
+    id: 'hetzner',
+    labelKey: 'settings.components.verge.speedtest.urlPresets.hetzner',
+    // speed.hetzner.de 已停止解析,改用官方新域名。
+    url: 'https://ash-speed.hetzner.com/100MB.bin',
+  },
+  {
+    id: 'cachefly',
+    labelKey: 'settings.components.verge.speedtest.urlPresets.cachefly',
+    url: 'https://cachefly.cachefly.net/100mb.test',
+  },
+  {
+    id: 'tele2',
+    labelKey: 'settings.components.verge.speedtest.urlPresets.tele2',
+    url: 'https://speedtest.tele2.net/100MB.zip',
   },
 ] as const
 

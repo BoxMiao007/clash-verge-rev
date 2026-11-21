@@ -6,6 +6,7 @@ import {
   MAX_SPEEDTEST_DURATION_SECS,
   MAX_SPEEDTEST_MAX_MB,
   MIN_SPEEDTEST_DURATION_SECS,
+  SPEEDTEST_URL_PRESETS,
   SPEED_TESTING,
   SPEED_TIMEOUT,
   clampSpeedtestDurationSecs,
@@ -93,6 +94,33 @@ describe('clampSpeedtestDurationSecs', () => {
 describe('默认参数', () => {
   test('默认测速 URL 与测速窗口', () => {
     expect(DEFAULT_SPEEDTEST_URL).toContain('googlechrome.dmg')
+  })
+})
+
+describe('SPEEDTEST_URL_PRESETS', () => {
+  test('全部内置源保留,推荐优先项置顶', () => {
+    expect(SPEEDTEST_URL_PRESETS.map((preset) => preset.id)).toEqual([
+      'google',
+      'ovh',
+      'cloudflare',
+      'hetzner',
+      'cachefly',
+      'tele2',
+    ])
+    expect(
+      SPEEDTEST_URL_PRESETS.filter((preset) => preset.recommended).map(
+        (preset) => preset.id,
+      ),
+    ).toEqual(['google', 'ovh'])
+    expect(SPEEDTEST_URL_PRESETS[0].recommended).toBe(true)
+  })
+
+  test('URL 均为 http/https 且互不重复', () => {
+    const urls = SPEEDTEST_URL_PRESETS.map((preset) => preset.url)
+    for (const url of urls) {
+      expect(url).toMatch(/^https?:\/\//)
+    }
+    expect(new Set(urls).size).toBe(urls.length)
   })
 })
 
