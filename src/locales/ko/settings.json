@@ -184,12 +184,24 @@
         "fields": {
           "speedtestUrl": "기본 속도 테스트 URL",
           "speedtestDuration": "기본 속도 테스트 시간",
-          "speedtestMaxMb": "속도 테스트 데이터 상한"
+          "speedtestMaxMb": "속도 테스트 데이터 상한",
+          "speedtestConcurrency": "Concurrent Tests"
         },
         "tooltips": {
           "speedtestUrl": "속도 테스트에서 다운로드하는 테스트 파일의 URL입니다. 비워 두면 내장 기본값이 사용됩니다",
           "speedtestDuration": "속도 테스트 1회당 다운로드 시간으로, 1~30초입니다",
-          "speedtestMaxMb": "속도 테스트 1회당 최대 다운로드 데이터량으로, 상한에 도달하면 테스트가 조기 종료됩니다. 0은 무제한이며 범위는 1~1024MB입니다"
+          "speedtestMaxMb": "속도 테스트 1회당 최대 다운로드 데이터량으로, 상한에 도달하면 테스트가 조기 종료됩니다. 0은 무제한이며 범위는 1~1024MB입니다",
+          "speedtestConcurrency": "Number of nodes tested at once, 1-8; set 1 to test one by one, default 4"
+        },
+        "urlPresets": {
+          "cloudflare": "Cloudflare",
+          "google": "Google",
+          "ovh": "OVH",
+          "hetzner": "Hetzner",
+          "cachefly": "Cachefly",
+          "tele2": "Tele2",
+          "custom": "Custom",
+          "recommended": "Recommended"
         }
       },
       "advanced": {
@@ -459,7 +471,6 @@
         "update": "업데이트"
       },
       "messages": {
-        "breakChangeError": "이 버전은 메이저 업데이트로 앱 내 업데이트를 지원하지 않습니다. 프로그램을 제거한 뒤 새 버전을 수동으로 설치하세요",
         "available": "새 버전을 사용할 수 있습니다"
       },
       "alerts": {

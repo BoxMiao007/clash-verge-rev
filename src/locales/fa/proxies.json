@@ -32,6 +32,7 @@
       "locate": "موقعیت",
       "delayCheck": "بررسی تأخیر",
       "speedCheck": "آزمون سرعت",
+      "speedMeasuredAt": "Tested at {{time}}",
       "sortDefault": "مرتب‌سازی بر اساس پیش‌فرض",
       "sortDelay": "مرتب‌سازی بر اساس تأخیر",
       "sortName": "مرتب‌سازی بر اساس نام",

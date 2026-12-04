@@ -184,12 +184,24 @@
         "fields": {
           "speedtestUrl": "URL для теста скорости",
           "speedtestDuration": "Длительность теста скорости",
-          "speedtestMaxMb": "Лимит данных теста скорости"
+          "speedtestMaxMb": "Лимит данных теста скорости",
+          "speedtestConcurrency": "Concurrent Tests"
         },
         "tooltips": {
           "speedtestUrl": "URL тестового файла, загружаемого при проверке скорости; оставьте пустым, чтобы использовать встроенное значение по умолчанию",
           "speedtestDuration": "Длительность загрузки при каждой проверке скорости, от 1 до 30 секунд",
-          "speedtestMaxMb": "Максимальный объём данных за одну проверку скорости; при достижении лимита тест завершается раньше. 0 — без лимита, диапазон 1-1024 МБ"
+          "speedtestMaxMb": "Максимальный объём данных за одну проверку скорости; при достижении лимита тест завершается раньше. 0 — без лимита, диапазон 1-1024 МБ",
+          "speedtestConcurrency": "Number of nodes tested at once, 1-8; set 1 to test one by one, default 4"
+        },
+        "urlPresets": {
+          "cloudflare": "Cloudflare",
+          "google": "Google",
+          "ovh": "OVH",
+          "hetzner": "Hetzner",
+          "cachefly": "Cachefly",
+          "tele2": "Tele2",
+          "custom": "Custom",
+          "recommended": "Recommended"
         }
       },
       "advanced": {
@@ -459,7 +471,6 @@
         "update": "Обновить"
       },
       "messages": {
-        "breakChangeError": "Это крупное обновление, которое не поддерживает обновление внутри приложения. Пожалуйста, удалите текущую версию и загрузите установочный файл вручную.",
         "available": "Доступна новая версия"
       },
       "alerts": {

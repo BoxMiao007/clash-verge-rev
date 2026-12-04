@@ -32,6 +32,7 @@
       "locate": "localizar",
       "delayCheck": "Teste de latência",
       "speedCheck": "Speed test",
+      "speedMeasuredAt": "Tested at {{time}}",
       "sortDefault": "Ordenar por padrão",
       "sortDelay": "Ordenar por latência",
       "sortName": "Ordenar por nome",

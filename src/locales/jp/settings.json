@@ -184,12 +184,24 @@
         "fields": {
           "speedtestUrl": "速度テストURL",
           "speedtestDuration": "速度テスト時間",
-          "speedtestMaxMb": "速度テストデータ上限"
+          "speedtestMaxMb": "速度テストデータ上限",
+          "speedtestConcurrency": "Concurrent Tests"
         },
         "tooltips": {
           "speedtestUrl": "速度テストでダウンロードするテストファイルのURL。空欄の場合は内蔵のデフォルト値が使用されます",
           "speedtestDuration": "1回の速度テストのダウンロード時間(1〜30秒)",
-          "speedtestMaxMb": "1回の速度テストでダウンロードする最大データ量。上限に達するとテストは早めに終了します(0で無制限、1〜1024MB)"
+          "speedtestMaxMb": "1回の速度テストでダウンロードする最大データ量。上限に達するとテストは早めに終了します(0で無制限、1〜1024MB)",
+          "speedtestConcurrency": "Number of nodes tested at once, 1-8; set 1 to test one by one, default 4"
+        },
+        "urlPresets": {
+          "cloudflare": "Cloudflare",
+          "google": "Google",
+          "ovh": "OVH",
+          "hetzner": "Hetzner",
+          "cachefly": "Cachefly",
+          "tele2": "Tele2",
+          "custom": "Custom",
+          "recommended": "Recommended"
         }
       },
       "advanced": {
@@ -459,7 +471,6 @@
         "update": "更新"
       },
       "messages": {
-        "breakChangeError": "このバージョンは重大な更新であり、アプリケーション内での更新はサポートされていません。アンインストールしてから手動でダウンロードしてインストールしてください。",
         "available": "新しいバージョンが利用可能です"
       },
       "alerts": {

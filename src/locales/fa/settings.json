@@ -184,12 +184,24 @@
         "fields": {
           "speedtestUrl": "نشانی آزمون سرعت",
           "speedtestDuration": "مدت آزمون سرعت",
-          "speedtestMaxMb": "حد داده آزمون سرعت"
+          "speedtestMaxMb": "حد داده آزمون سرعت",
+          "speedtestConcurrency": "Concurrent Tests"
         },
         "tooltips": {
           "speedtestUrl": "نشانی پروندهٔ آزمایشی که در آزمون سرعت دانلود می‌شود؛ برای استفاده از مقدار پیش‌فرض داخلی خالی بگذارید",
           "speedtestDuration": "مدت دانلود هر آزمون سرعت، بین ۱ تا ۳۰ ثانیه",
-          "speedtestMaxMb": "بیشینه داده‌ای که در هر آزمون سرعت دانلود می‌شود؛ با رسیدن به حد، آزمون زودتر پایان می‌یابد؛ ۰ یعنی بدون محدودیت، بازه ۱ تا ۱۰۲۴ مگابایت"
+          "speedtestMaxMb": "بیشینه داده‌ای که در هر آزمون سرعت دانلود می‌شود؛ با رسیدن به حد، آزمون زودتر پایان می‌یابد؛ ۰ یعنی بدون محدودیت، بازه ۱ تا ۱۰۲۴ مگابایت",
+          "speedtestConcurrency": "Number of nodes tested at once, 1-8; set 1 to test one by one, default 4"
+        },
+        "urlPresets": {
+          "cloudflare": "Cloudflare",
+          "google": "Google",
+          "ovh": "OVH",
+          "hetzner": "Hetzner",
+          "cachefly": "Cachefly",
+          "tele2": "Tele2",
+          "custom": "Custom",
+          "recommended": "Recommended"
         }
       },
       "advanced": {
@@ -459,7 +471,6 @@
         "update": "به‌روزرسانی"
       },
       "messages": {
-        "breakChangeError": "این نسخه یک به‌روزرسانی اساسی است و پشتیبانی از به‌روزرسانی درون برنامه را پشتیبانی نمی‌کند. لطفاً پس از حذف، دستی دانلود و نصب کنید.",
         "available": "نسخه جدیدی در دسترس است"
       },
       "alerts": {

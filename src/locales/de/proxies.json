@@ -32,6 +32,7 @@
       "locate": "Aktueller Knoten",
       "delayCheck": "Latenztest",
       "speedCheck": "Geschwindigkeitstest",
+      "speedMeasuredAt": "Tested at {{time}}",
       "sortDefault": "Standard Sortierung",
       "sortDelay": "Nach Latenz sortieren",
       "sortName": "Nach Name sortieren",

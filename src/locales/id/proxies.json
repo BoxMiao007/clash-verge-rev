@@ -32,6 +32,7 @@
       "locate": "Lokasi",
       "delayCheck": "Periksa Keterlambatan",
       "speedCheck": "Uji Kecepatan",
+      "speedMeasuredAt": "Tested at {{time}}",
       "sortDefault": "Urutkan secara default",
       "sortDelay": "Urutkan berdasarkan keterlambatan",
       "sortName": "Urutkan berdasarkan nama",

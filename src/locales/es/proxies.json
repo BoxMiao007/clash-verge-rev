@@ -32,6 +32,7 @@
       "locate": "Nodo actual",
       "delayCheck": "Prueba de latencia",
       "speedCheck": "Prueba de velocidad",
+      "speedMeasuredAt": "Tested at {{time}}",
       "sortDefault": "Ordenación predeterminada",
       "sortDelay": "Ordenar por latencia",
       "sortName": "Ordenar por nombre",

@@ -184,12 +184,24 @@
         "fields": {
           "speedtestUrl": "Varsayılan Hız Testi URL'si",
           "speedtestDuration": "Varsayılan Hız Testi Süresi",
-          "speedtestMaxMb": "Hız Testi Veri Sınırı"
+          "speedtestMaxMb": "Hız Testi Veri Sınırı",
+          "speedtestConcurrency": "Concurrent Tests"
         },
         "tooltips": {
           "speedtestUrl": "Hız testi sırasında indirilen test dosyasının URL'si; yerleşik varsayılan değeri kullanmak için boş bırakın",
           "speedtestDuration": "Her hız testinin indirme süresi, 1-30 saniye arasında",
-          "speedtestMaxMb": "Her hız testinde indirilen en fazla veri miktarı, 1-1024 MB arasında; sınıra ulaşıldığında test erken biter, sınırsız için 0"
+          "speedtestMaxMb": "Her hız testinde indirilen en fazla veri miktarı, 1-1024 MB arasında; sınıra ulaşıldığında test erken biter, sınırsız için 0",
+          "speedtestConcurrency": "Number of nodes tested at once, 1-8; set 1 to test one by one, default 4"
+        },
+        "urlPresets": {
+          "cloudflare": "Cloudflare",
+          "google": "Google",
+          "ovh": "OVH",
+          "hetzner": "Hetzner",
+          "cachefly": "Cachefly",
+          "tele2": "Tele2",
+          "custom": "Custom",
+          "recommended": "Recommended"
         }
       },
       "advanced": {
@@ -459,7 +471,6 @@
         "update": "Güncelle"
       },
       "messages": {
-        "breakChangeError": "Bu sürüm büyük bir güncellemedir ve uygulama içi güncellemeleri desteklemez. Lütfen kaldırın ve yeni sürümü manuel olarak indirip kurun",
         "available": "Yeni bir sürüm mevcut"
       },
       "alerts": {

@@ -184,12 +184,24 @@
         "fields": {
           "speedtestUrl": "Geschwindigkeitstest-URL",
           "speedtestDuration": "Dauer des Geschwindigkeitstests",
-          "speedtestMaxMb": "Datenvolumenlimit"
+          "speedtestMaxMb": "Datenvolumenlimit",
+          "speedtestConcurrency": "Concurrent Tests"
         },
         "tooltips": {
           "speedtestUrl": "URL der Testdatei, die beim Geschwindigkeitstest heruntergeladen wird; leer lassen, um den integrierten Standardwert zu verwenden",
           "speedtestDuration": "Download-Dauer eines einzelnen Geschwindigkeitstests, zwischen 1 und 30 Sekunden",
-          "speedtestMaxMb": "Maximal pro Geschwindigkeitstest heruntergeladene Datenmenge, zwischen 1 und 1024 MB; beim Erreichen des Limits endet der Test vorzeitig, 0 für unbegrenzt"
+          "speedtestMaxMb": "Maximal pro Geschwindigkeitstest heruntergeladene Datenmenge, zwischen 1 und 1024 MB; beim Erreichen des Limits endet der Test vorzeitig, 0 für unbegrenzt",
+          "speedtestConcurrency": "Number of nodes tested at once, 1-8; set 1 to test one by one, default 4"
+        },
+        "urlPresets": {
+          "cloudflare": "Cloudflare",
+          "google": "Google",
+          "ovh": "OVH",
+          "hetzner": "Hetzner",
+          "cachefly": "Cachefly",
+          "tele2": "Tele2",
+          "custom": "Custom",
+          "recommended": "Recommended"
         }
       },
       "advanced": {
@@ -459,7 +471,6 @@
         "update": "Aktualisieren"
       },
       "messages": {
-        "breakChangeError": "Dies ist eine wichtige Aktualisierung. Die In-App-Aktualisierung wird nicht unterstützt. Bitte deinstallieren Sie die Software und laden Sie die neue Version manuell herunter und installieren Sie sie.",
         "available": "Eine neue Version ist verfügbar"
       },
       "alerts": {

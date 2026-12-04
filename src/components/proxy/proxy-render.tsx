@@ -33,7 +33,7 @@ interface RenderProps {
   item: IRenderItem
   stickyed?: boolean
   isChainMode?: boolean
-  onLocation: (group: IRenderItem['group']) => void
+  onLocation: (groupName: string) => void
   onCheckAll: (groupName: string) => void
   onSpeedCheckAll: (groupName: string) => void
   onHeadState: (groupName: string, patch: Partial<HeadState>) => void
@@ -181,10 +181,10 @@ const ProxyGroupHeader = (props: RenderProps) => {
         url={group.testUrl!}
         groupName={group.name}
         headState={headState!}
-        onLocation={() => onLocation(group)}
-        onCheckDelay={() => onCheckAll(group.name)}
-        onSpeedCheck={() => onSpeedCheckAll(group.name)}
-        onHeadState={(p) => onHeadState(group.name, p)}
+        onLocation={onLocation}
+        onCheckDelay={onCheckAll}
+        onSpeedCheck={onSpeedCheckAll}
+        onHeadState={onHeadState}
       />
       {!toolsOnLeft && proxyCount}
     </ProxyGroupHeaderBlock>
@@ -246,7 +246,14 @@ const ProxyEmptyRow = () => {
 }
 
 export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
-  const { item, onLocation, onCheckAll, onSpeedCheckAll, onHeadState, onChangeProxy } = props
+  const {
+    item,
+    onLocation,
+    onCheckAll,
+    onSpeedCheckAll,
+    onHeadState,
+    onChangeProxy,
+  } = props
   const { type, group, headState, member, memberCol } = item
   const showType = headState?.showType
   const memberColItemsMemo = useMemo(() => {
@@ -273,10 +280,10 @@ export const ProxyRender = memo(function ProxyRender(props: RenderProps) {
         url={group.testUrl!}
         groupName={group.name}
         headState={headState!}
-        onLocation={() => onLocation(group)}
-        onCheckDelay={() => onCheckAll(group.name)}
-        onSpeedCheck={() => onSpeedCheckAll(group.name)}
-        onHeadState={(p) => onHeadState(group.name, p)}
+        onLocation={onLocation}
+        onCheckDelay={onCheckAll}
+        onSpeedCheck={onSpeedCheckAll}
+        onHeadState={onHeadState}
       />
     )
   }

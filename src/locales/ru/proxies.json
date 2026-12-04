@@ -32,6 +32,7 @@
       "locate": "Местоположение",
       "delayCheck": "Проверка задержки",
       "speedCheck": "Проверка скорости",
+      "speedMeasuredAt": "Tested at {{time}}",
       "sortDefault": "Сортировать по умолчанию",
       "sortDelay": "Сортировать по задержке",
       "sortName": "Сортировать по названию",

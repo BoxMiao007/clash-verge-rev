@@ -10,8 +10,8 @@ pub async fn patch_clash(patch: &Mapping) -> Result<()> {
     // 当前内核不支持监听热替换(meow):监听类 patch 转内核重启,
     // 并沿用"重启吞掉热重载"的既有规则(工单 07)。
     if listener_patch_needs_restart(patch).await {
-        effects.insert(super::effects::Effect::RestartCore);
-        effects.retain(|effect| *effect != super::effects::Effect::ClashConfig);
+        effects.before_commit.insert(super::effects::Effect::RestartCore);
+        effects.before_commit.retain(|effect| *effect != super::effects::Effect::ClashConfig);
     }
     super::executor::apply(&config_write, super::executor::Patch::Clash(patch), effects).await
 }

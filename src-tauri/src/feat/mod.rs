@@ -13,6 +13,8 @@ mod profile;
 mod proxy;
 mod proxy_download;
 mod speedtest;
+pub(crate) mod proxy_view;
+mod subscription;
 mod tun;
 mod window;
 
@@ -29,5 +31,6 @@ pub use listener::*;
 pub use profile::*;
 pub use proxy::*;
 pub use speedtest::*;
+pub use subscription::update_profile;
 pub use tun::*;
 pub use window::*;

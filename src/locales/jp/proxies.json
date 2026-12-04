@@ -32,6 +32,7 @@
       "locate": "現在のノード",
       "delayCheck": "遅延テスト",
       "speedCheck": "速度テスト",
+      "speedMeasuredAt": "Tested at {{time}}",
       "sortDefault": "デフォルトでソート",
       "sortDelay": "遅延でソート",
       "sortName": "名前でソート",

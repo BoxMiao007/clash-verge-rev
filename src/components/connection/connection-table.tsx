@@ -1,5 +1,4 @@
 import { useTheme } from '@mui/material/styles'
-import { useLocalStorage } from 'foxact/use-local-storage'
 import {
   memo,
   useCallback,
@@ -12,6 +11,8 @@ import {
   type UIEvent as ReactUIEvent,
 } from 'react'
 import { useTranslation } from 'react-i18next'
+
+import { useLocalStorage } from '@/hooks/use-local-storage'
 
 import {
   ConnectionColumnManager,
@@ -29,6 +30,7 @@ import {
   getConnectionStartTime,
   getConnectionTypeLabel,
 } from './connection-row-view'
+import type { ConnectionRuleKind } from './connection-rule'
 
 const ROW_HEIGHT = 40
 const RESIZE_HANDLE_WIDTH = 6
@@ -60,6 +62,19 @@ type ColumnField =
 
 type ColumnSizingState = Record<string, number>
 type VisibilityState = Record<string, boolean>
+
+const EMPTY_RECORD = {}
+const EMPTY_COLUMN_ORDER: string[] = []
+
+const parseColumnVisibility = (value: string): VisibilityState => {
+  const parsed = JSON.parse(value)
+  return parsed && typeof parsed === 'object' ? parsed : EMPTY_RECORD
+}
+
+const parseColumnOrder = (value: string): string[] => {
+  const parsed = JSON.parse(value)
+  return Array.isArray(parsed) ? parsed : EMPTY_COLUMN_ORDER
+}
 
 interface BaseColumn {
   field: ColumnField
@@ -257,7 +272,7 @@ const renderCell = (
 interface RowComponentProps {
   row: IConnectionsItem
   columns: DisplayColumn[]
-  onShowDetail: (id: string) => void
+  onShowDetail: (id: string, preferredKind?: ConnectionRuleKind) => void
   getSnapshot: (row: IConnectionsItem) => TableRowSnapshot
   borderColor: string
   virtualTop: number
@@ -273,7 +288,22 @@ const RowComponent = memo(
     virtualTop,
   }: RowComponentProps) {
     const handleClick = useCallback(
-      () => onShowDetail(row.id),
+      (event: ReactMouseEvent<HTMLDivElement>) => {
+        const field =
+          event.target instanceof Element
+            ? event.target.closest<HTMLElement>('[data-connection-field]')
+                ?.dataset.connectionField
+            : undefined
+        const preferredKind =
+          field === 'process'
+            ? 'process'
+            : field === 'source'
+              ? 'source'
+              : field === 'remoteDestination'
+                ? 'destination'
+                : 'domain'
+        onShowDetail(row.id, preferredKind)
+      },
       [onShowDetail, row.id],
     )
     const snapshot = getSnapshot(row)
@@ -295,6 +325,7 @@ const RowComponent = memo(
         {columns.map((column) => (
           <div
             key={column.field}
+            data-connection-field={column.field}
             style={{
               boxSizing: 'border-box',
               flex: `0 0 ${column.size}px`,
@@ -328,7 +359,7 @@ const RowComponent = memo(
 
 interface Props {
   connections: IConnectionsItem[]
-  onShowDetail: (id: string) => void
+  onShowDetail: (id: string, preferredKind?: ConnectionRuleKind) => void
   columnManagerOpen: boolean
   onCloseColumnManager: () => void
 }
@@ -343,49 +374,28 @@ export const ConnectionTable = (props: Props) => {
   const onShowDetailRef = useRef(rawOnShowDetail)
   onShowDetailRef.current = rawOnShowDetail
   const onShowDetail = useCallback(
-    (id: string) => onShowDetailRef.current(id),
+    (id: string, preferredKind?: ConnectionRuleKind) =>
+      onShowDetailRef.current(id, preferredKind),
     [],
   )
   const { t } = useTranslation()
   const theme = useTheme()
   const [columnWidths, setColumnWidths] = useLocalStorage<ColumnSizingState>(
     'connection-table-widths',
-    {},
+    EMPTY_RECORD,
   )
 
   const [columnVisibilityModel, setColumnVisibilityModel] =
     useLocalStorage<VisibilityState>(
       'connection-table-visibility',
-      {},
-      {
-        serializer: JSON.stringify,
-        deserializer: (value) => {
-          try {
-            const parsed = JSON.parse(value)
-            if (parsed && typeof parsed === 'object') return parsed
-          } catch (err) {
-            console.warn('Failed to parse connection-table-visibility', err)
-          }
-          return {}
-        },
-      },
+      EMPTY_RECORD,
+      parseColumnVisibility,
     )
 
   const [columnOrder, setColumnOrder] = useLocalStorage<string[]>(
     'connection-table-order',
-    [],
-    {
-      serializer: JSON.stringify,
-      deserializer: (value) => {
-        try {
-          const parsed = JSON.parse(value)
-          if (Array.isArray(parsed)) return parsed
-        } catch (err) {
-          console.warn('Failed to parse connection-table-order', err)
-        }
-        return []
-      },
-    },
+    EMPTY_COLUMN_ORDER,
+    parseColumnOrder,
   )
 
   const baseColumns = useMemo<BaseColumn[]>(() => {

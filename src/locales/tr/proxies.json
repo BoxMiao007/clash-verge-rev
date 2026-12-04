@@ -32,6 +32,7 @@
       "locate": "konum",
       "delayCheck": "Gecikme kontrolü",
       "speedCheck": "Hız testi",
+      "speedMeasuredAt": "Tested at {{time}}",
       "sortDefault": "Varsayılana göre sırala",
       "sortDelay": "Gecikmeye göre sırala",
       "sortName": "İsme göre sırala",

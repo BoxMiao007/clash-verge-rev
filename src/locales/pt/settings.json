@@ -184,12 +184,24 @@
         "fields": {
           "speedtestUrl": "Speed Test URL",
           "speedtestDuration": "Speed Test Duration",
-          "speedtestMaxMb": "Speed Test Data Cap"
+          "speedtestMaxMb": "Speed Test Data Cap",
+          "speedtestConcurrency": "Concurrent Tests"
         },
         "tooltips": {
           "speedtestUrl": "URL of the test file downloaded during speed tests; leave empty to use the built-in default",
           "speedtestDuration": "Download window of each speed test, between 1 and 30 seconds",
-          "speedtestMaxMb": "Maximum data downloaded per speed test, between 1 and 1024 MB; reaching the cap ends the test early, 0 for unlimited"
+          "speedtestMaxMb": "Maximum data downloaded per speed test, between 1 and 1024 MB; reaching the cap ends the test early, 0 for unlimited",
+          "speedtestConcurrency": "Number of nodes tested at once, 1-8; set 1 to test one by one, default 4"
+        },
+        "urlPresets": {
+          "cloudflare": "Cloudflare",
+          "google": "Google",
+          "ovh": "OVH",
+          "hetzner": "Hetzner",
+          "cachefly": "Cachefly",
+          "tele2": "Tele2",
+          "custom": "Custom",
+          "recommended": "Recommended"
         }
       },
       "advanced": {
@@ -459,7 +471,6 @@
         "update": "Atualizar"
       },
       "messages": {
-        "breakChangeError": "Esta versão é uma atualização importante e não oferece suporte a atualizações dentro do aplicativo. Desinstale-a e baixe e instale a nova versão manualmente",
         "available": "Uma nova versão está disponível"
       },
       "alerts": {

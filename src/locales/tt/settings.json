@@ -184,12 +184,24 @@
         "fields": {
           "speedtestUrl": "Тизлек тикшерү сылтамасы",
           "speedtestDuration": "Тизлек тикшерү вакыты",
-          "speedtestMaxMb": "Тизлек тикшерү мәгълүмат чиге"
+          "speedtestMaxMb": "Тизлек тикшерү мәгълүмат чиге",
+          "speedtestConcurrency": "Concurrent Tests"
         },
         "tooltips": {
           "speedtestUrl": "Тизлек тикшерүендә йөкләп алына торган сынак файл сылтамасы; эчке стандарт кыйммәтне куллану өчен буш калдырыгыз",
           "speedtestDuration": "Һәр тизлек тикшерүенең йөкләү вакыты, 1-30 секунд аралыгында",
-          "speedtestMaxMb": "Һәр тизлек тикшерүендә йөкләп алына торган мәгълүматның иң зур күләме, 1-1024 МБ аралыгында; чиккә җиткәч тикшерү иртәрәк тәмамлана, чиксез өчен 0"
+          "speedtestMaxMb": "Һәр тизлек тикшерүендә йөкләп алына торган мәгълүматның иң зур күләме, 1-1024 МБ аралыгында; чиккә җиткәч тикшерү иртәрәк тәмамлана, чиксез өчен 0",
+          "speedtestConcurrency": "Number of nodes tested at once, 1-8; set 1 to test one by one, default 4"
+        },
+        "urlPresets": {
+          "cloudflare": "Cloudflare",
+          "google": "Google",
+          "ovh": "OVH",
+          "hetzner": "Hetzner",
+          "cachefly": "Cachefly",
+          "tele2": "Tele2",
+          "custom": "Custom",
+          "recommended": "Recommended"
         }
       },
       "advanced": {
@@ -459,7 +471,6 @@
         "update": "Яңарту"
       },
       "messages": {
-        "breakChangeError": "Бу зур яңарту, ул кушымта эчендә яңартылмый. Борып алып ташлап, яңадан урнаштыру сорала.",
         "available": "Яңа версия бар"
       },
       "alerts": {

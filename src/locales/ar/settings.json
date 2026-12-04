@@ -184,12 +184,24 @@
         "fields": {
           "speedtestUrl": "رابط اختبار السرعة الافتراضي",
           "speedtestDuration": "مدة اختبار السرعة الافتراضية",
-          "speedtestMaxMb": "حد بيانات اختبار السرعة"
+          "speedtestMaxMb": "حد بيانات اختبار السرعة",
+          "speedtestConcurrency": "Concurrent Tests"
         },
         "tooltips": {
           "speedtestUrl": "عنوان ملف الاختبار الذي يتم تنزيله أثناء اختبارات السرعة؛ اتركه فارغًا لاستخدام القيمة الافتراضية المدمجة",
           "speedtestDuration": "مدة التنزيل لكل اختبار سرعة، بين 1 و30 ثانية",
-          "speedtestMaxMb": "أقصى كمية بيانات يتم تنزيلها في اختبار السرعة الواحد؛ يتوقف الاختبار مبكرًا عند الوصول إلى الحد؛ 0 يعني بلا حد، النطاق من 1 إلى 1024 ميغابايت"
+          "speedtestMaxMb": "أقصى كمية بيانات يتم تنزيلها في اختبار السرعة الواحد؛ يتوقف الاختبار مبكرًا عند الوصول إلى الحد؛ 0 يعني بلا حد، النطاق من 1 إلى 1024 ميغابايت",
+          "speedtestConcurrency": "Number of nodes tested at once, 1-8; set 1 to test one by one, default 4"
+        },
+        "urlPresets": {
+          "cloudflare": "Cloudflare",
+          "google": "Google",
+          "ovh": "OVH",
+          "hetzner": "Hetzner",
+          "cachefly": "Cachefly",
+          "tele2": "Tele2",
+          "custom": "Custom",
+          "recommended": "Recommended"
         }
       },
       "advanced": {
@@ -459,7 +471,6 @@
         "update": "تحديث"
       },
       "messages": {
-        "breakChangeError": "هذا الإصدار هو تحديث رئيسي ولا يدعم التحديث داخل التطبيق. يرجى إلغاء التثبيت وتنزيل الإصدار الجديد وتثبيته يدويًا",
         "available": "يتوفّر إصدار جديد"
       },
       "alerts": {
