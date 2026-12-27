@@ -18,7 +18,7 @@ pub(super) async fn download_via_proxies(
     let mut last_error = None;
     for proxy in [ProxyType::Localhost, ProxyType::System, ProxyType::None] {
         match NetworkManager::new()
-            .get_bytes(url, proxy, Some(timeout_secs), max_bytes)
+            .get_bytes(url, proxy, timeout_secs, max_bytes, &|_, _| {})
             .await
         {
             Ok(bytes) => return Ok(bytes),

@@ -6,10 +6,9 @@ import { useVerge } from '@/hooks/use-verge'
 import { useAppRefreshers, useProxiesData } from '@/providers/app-data-context'
 import { type DelaySnapshot } from '@/services/delay'
 import {
+  createMemberResolver,
   findCurrentGroupMember,
-  resolveMember,
-  selectGlobalChainNodes,
-  selectRuleChainMembers,
+  selectChainMembers,
   type ProxyGroupView,
   type ProxyViewV1,
   type ResolvedProxyMember,
@@ -43,17 +42,6 @@ export interface IRenderItem {
   testUrl?: string
 }
 
-/**
- * Whether the list about to be drawn contains anything a user would call content.
- *
- * Derived from the list itself rather than predicted beside it. The prediction that used to
- * live in the empty-state model asked a different question in chain mode — whether any
- * Selector or URLTest group existed — which is unrelated to what the chain list is actually
- * built from, so both a false "empty" and a false "not empty" were reachable.
- *
- * A group header alone counts only when the group is visible; every other row is content by
- * definition, including the members of a group that is hidden but expanded.
- */
 export const hasRenderableItems = (
   renderList: readonly IRenderItem[],
 ): boolean => renderList.some((item) => item.type !== 0 || !item.group.hidden)
@@ -63,8 +51,6 @@ type GroupCache = {
   headState: HeadState
   col: number
   latencyTimeout: number | undefined
-  /// This group's own delays. Compared by identity so that a test settling in one group
-  /// does not throw away every other group's sorted order.
   delays: DelaySnapshot | undefined
   occurrences: ResolvedMemberOccurrence[] | undefined
   projected: ResolvedMemberOccurrence[] | undefined
@@ -73,17 +59,23 @@ type GroupCache = {
 
 type RuntimeConfigWithProxySequence = IConfigData & { proxies?: unknown }
 
-const resolveOccurrences = (view: ProxyViewV1, group: ProxyGroupView) =>
-  group.members
-    .map((member, memberIndex) => ({
-      memberIndex,
-      member: resolveMember(view, member),
-    }))
-    // 并行测速槽是内部 selector 组,不能作为普通分组/成员展示。
-    .filter(
-      ({ member }) =>
-        !(member.kind === 'group' && isSpeedtestSlotGroupName(member.ref.name)),
-    )
+const resolveOccurrences = (view: ProxyViewV1, group: ProxyGroupView) => {
+  const resolve = createMemberResolver(view)
+  return (
+    group.members
+      .map((member, memberIndex) => ({
+        memberIndex,
+        member: resolve(member),
+      }))
+      // 并行测速槽是内部 selector 组,不能作为普通分组/成员展示。
+      .filter(
+        ({ member }) =>
+          !(
+            member.kind === 'group' && isSpeedtestSlotGroupName(member.ref.name)
+          ),
+      )
+  )
+}
 
 const memberKey = (
   group: ProxyGroupView,
@@ -148,38 +140,12 @@ export const useRenderList = (
   )
 
   const chainOccurrences = useMemo(() => {
-    if (!proxyView || !isChainMode) return []
-    if (mode === 'rule' && selectedGroup) {
-      return selectRuleChainMembers(proxyView, selectedGroup)
-    }
-    if (!runtimeConfig) return []
-    return selectGlobalChainNodes(proxyView, runtimeProxies).map(
-      (node, memberIndex) => ({
-        memberIndex,
-        member: {
-          kind: 'node' as const,
-          ref: {
-            kind: 'node' as const,
-            name: node.name,
-            recordId: node.recordId,
-          },
-          node,
-        },
-      }),
-    )
-  }, [
-    isChainMode,
-    mode,
-    proxyView,
-    runtimeConfig,
-    runtimeProxies,
-    selectedGroup,
-  ])
+    if (!proxyView || !isChainMode || !selectedGroup) return []
+    return selectChainMembers(proxyView, selectedGroup, runtimeProxies)
+  }, [isChainMode, proxyView, runtimeProxies, selectedGroup])
 
   const renderGroups = useMemo(() => {
     if (!proxyView) return []
-    // A profile whose only group is GLOBAL (mihomo then skips its built-in one)
-    // or that has no proxy-groups has nothing else to show in rule mode.
     if (mode === 'rule') {
       const groups = proxyView.groups.filter(
         (group) => !isSpeedtestSlotGroupName(group.name),
@@ -210,7 +176,6 @@ export const useRenderList = (
     return repeated
   }, [isChainMode, renderGroups])
 
-  // Rows own delay updates unless repeated names share the current item listener.
   const renderedGroupNames = useMemo(() => {
     if (!proxyView || isChainMode) return []
     return renderGroups
@@ -290,7 +255,6 @@ export const useRenderList = (
         return cached.items
       }
 
-      // Duplicate names share one item listener until the delay-store fix lands.
       const refreshRepeated =
         repeatedNameGroups.has(group.name) &&
         cached?.delays !== groupDelays.get(group.name)
@@ -313,7 +277,6 @@ export const useRenderList = (
             useRegularExpression: headState.filterUseRegularExpression,
           },
         )
-        // Repeated names still need new member props while item listeners share a key.
         if (
           !refreshRepeated &&
           cached?.group === group &&

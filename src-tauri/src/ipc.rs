@@ -16,6 +16,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             cmd::open_logs_dir,
             cmd::open_core_dir,
             cmd::get_network_interfaces,
+            cmd::tailscale_route_conflicts,
             cmd::get_system_hostname,
             cmd::restart_app,
             cmd::install_update,
@@ -23,6 +24,10 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             cmd::restart_core,
             cmd::upgrade_clash_core,
             cmd::update_meow_geo,
+            cmd::is_clash_core_installed,
+            cmd::download_clash_core,
+            cmd::cancel_clash_core_download,
+            cmd::take_core_fallback_notice,
             cmd::get_runtime_state,
             cmd::get_pending_failures,
             cmd::get_sidecar_failure,
@@ -43,11 +48,9 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             cmd::get_proxy_view,
             cmd::get_runtime_yaml,
             cmd::get_runtime_logs,
-            cmd::get_runtime_proxy_chain_config,
-            cmd::update_proxy_chain_config_in_runtime,
             cmd::invoke_uwp_tool,
             cmd::copy_clash_env,
-            cmd::record_selected_node,
+            cmd::set_proxy_chain,
             cmd::switch_proxy_node,
             cmd::save_dns_config,
             cmd::apply_dns_config,
@@ -102,7 +105,6 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             cmd::check_media_unlock_item,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Throw)
-        .dangerously_cast_bigints_to_number()
         .typ::<crate::core::notify::notification::VergeEventPayloads>()
 }
 
@@ -110,10 +112,6 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
 #[derive(serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(transparent)]
 pub struct YamlMapping(#[specta(type = std::collections::HashMap<String, JsonValue>)] pub serde_yaml_ng::Mapping);
-
-#[derive(serde::Serialize, serde::Deserialize, specta::Type)]
-#[serde(transparent)]
-pub struct YamlValue(#[specta(type = JsonValue)] pub serde_yaml_ng::Value);
 
 #[derive(serde::Serialize, specta::Type)]
 pub struct WebDavFile {

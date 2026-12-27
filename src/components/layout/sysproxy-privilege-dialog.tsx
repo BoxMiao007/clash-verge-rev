@@ -92,7 +92,6 @@ export const SysproxyPrivilegeDialog = () => {
   const [step, setStep] = useState<Step>('idle')
   const loading = step !== 'idle'
 
-  // Prefer the request the user just made over a pending failure.
   const request = asked ?? (failure ? asServiceRequest(failure) : null)
 
   const reason = request?.reason ?? 'sysproxyRefused'

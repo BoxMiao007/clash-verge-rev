@@ -1,6 +1,10 @@
 import dayjs from 'dayjs'
 import { useEffect, useRef } from 'react'
-import { MihomoWebSocket, type LogLevel } from 'tauri-plugin-mihomo-api'
+import {
+  MihomoWebSocket,
+  type Log,
+  type LogLevel,
+} from 'tauri-plugin-mihomo-api'
 
 import { getClashLogs } from '@/services/cmds'
 
@@ -12,8 +16,6 @@ const FLUSH_DELAY_MS = 50
 type LogType = ILogItem['type']
 
 const DEFAULT_LOG_TYPES: LogType[] = ['debug', 'info', 'warning', 'error']
-// Shared empty fallback: a fresh [] would give `refresh` a new identity on
-// every render and re-run the snapshot effect while logs stream.
 const EMPTY_LOGS: ILogItem[] = []
 const LOG_LEVEL_FILTERS: Record<LogLevel, LogType[]> = {
   DEBUG: DEFAULT_LOG_TYPES,
@@ -49,24 +51,31 @@ const appendLogs = (
   return base.slice(dropFromBase).concat(incoming)
 }
 
-export const useLogData = () => {
+export const useLogData = (options?: { enabled?: boolean }) => {
+  const enabled = options?.enabled ?? true
   const [clashLog] = useClashLog()
   const enableLog = clashLog.enable
   const logLevel = clashLog.logLevel.toUpperCase() as LogLevel
   const allowedTypes = LOG_LEVEL_FILTERS[logLevel] ?? DEFAULT_LOG_TYPES
   const hasLoadedInitialLogsRef = useRef(false)
+  const discardPendingRef = useRef<(() => void) | null>(null)
 
-  const { response, refresh, setData } = useMihomoWsSubscription<ILogItem[]>({
-    subscriptionKey: enableLog ? 'getClashLog' : null,
+  const { response, refresh, setData } = useMihomoWsSubscription<
+    ILogItem[],
+    Log
+  >({
+    subscriptionKey: enableLog && enabled ? 'getClashLog' : null,
     fallbackData: EMPTY_LOGS,
     connect: () => MihomoWebSocket.connect_logs(logLevel),
-    setupHandlers: ({ next, scheduleReconnect, isMounted }) => {
+    setupHandlers: ({ next, isMounted, isCurrentSocket }) => {
       let flushTimer: ReturnType<typeof setTimeout> | null = null
       const buffer: ILogItem[] = []
       let flushTimeStr: string | null = null
 
-      const clearFlushTimer = () => {
-        if (flushTimer) {
+      discardPendingRef.current = () => {
+        buffer.length = 0
+        flushTimeStr = null
+        if (flushTimer !== null) {
           clearTimeout(flushTimer)
           flushTimer = null
         }
@@ -85,48 +94,37 @@ export const useLogData = () => {
 
       return {
         handleMessage: (data) => {
-          if (data.startsWith('Websocket error')) {
-            void scheduleReconnect()
+          if (allowedTypes.length > 0 && !allowedTypes.includes(data.type)) {
             return
           }
-
-          try {
-            const parsed = JSON.parse(data) as ILogItem
-            if (
-              allowedTypes.length > 0 &&
-              !allowedTypes.includes(parsed.type)
-            ) {
-              return
-            }
-            if (flushTimeStr === null) {
-              flushTimeStr = dayjs().format('MM-DD HH:mm:ss')
-            }
-            parsed.time = flushTimeStr
-            buffer.push(parsed)
-            if (buffer.length > MAX_LOG_NUM) {
-              buffer.splice(0, buffer.length - MAX_LOG_NUM)
-            }
-            if (!flushTimer) {
-              flushTimer = setTimeout(flush, FLUSH_DELAY_MS)
-            }
-          } catch {}
+          flushTimeStr ??= dayjs().format('MM-DD HH:mm:ss')
+          buffer.push({ ...data, time: flushTimeStr })
+          if (buffer.length > MAX_LOG_NUM) {
+            buffer.splice(0, buffer.length - MAX_LOG_NUM)
+          }
+          if (!flushTimer) {
+            flushTimer = setTimeout(flush, FLUSH_DELAY_MS)
+          }
         },
-        async onConnected() {
+        async onConnected(ws) {
           if (hasLoadedInitialLogsRef.current) {
             return
           }
-          const logs = await getClashLogs()
+          const logs = await getClashLogs().catch(() => undefined)
+          if (!logs || !isCurrentSocket(ws) || hasLoadedInitialLogsRef.current)
+            return
           hasLoadedInitialLogsRef.current = true
-          if (isMounted()) {
-            next((current) => {
-              if (!current || current.length === 0) {
-                return clampLogs(filterLogsByLevel(logs, allowedTypes))
-              }
-              return current
-            })
-          }
+          next((current) => {
+            if (!current || current.length === 0) {
+              return clampLogs(filterLogsByLevel(logs, allowedTypes))
+            }
+            return current
+          })
         },
-        cleanup: clearFlushTimer,
+        cleanup: () => {
+          discardPendingRef.current?.()
+          discardPendingRef.current = null
+        },
       }
     },
   })
@@ -148,14 +146,11 @@ export const useLogData = () => {
     refresh()
   }, [logLevel, refresh])
 
-  const refreshGetClashLog = (clear = false) => {
-    if (clear) {
-      setData([])
-    } else {
-      hasLoadedInitialLogsRef.current = false
-      refresh()
-    }
+  const clearLogs = () => {
+    hasLoadedInitialLogsRef.current = true
+    discardPendingRef.current?.()
+    setData([])
   }
 
-  return { response, refreshGetClashLog }
+  return { response, clearLogs }
 }

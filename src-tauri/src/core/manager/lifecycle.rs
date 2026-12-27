@@ -399,8 +399,6 @@ impl CoreManager {
             if !matches!(status, ServiceStatus::SidecarAllowed) {
                 SERVICE_MANAGER.allow_sidecar_for_session()?;
             }
-            // Settling on Sidecar is what makes the verdict final, so ask only once it is recorded.
-            // Elevation alone carries TUN on Sidecar; a Sidecar that cannot must write it off.
             let prepared = async {
                 let tun_enabled = Config::verge().await.latest_arc().enable_tun_mode.unwrap_or(false);
                 if crate::core::runstate::RUN_STATE
@@ -471,7 +469,6 @@ impl CoreManager {
                     .await
             },
             || async {
-                // Must be asked after the uninstall: until then the Service still makes TUN capable.
                 let tun_enabled = Config::verge().await.latest_arc().enable_tun_mode.unwrap_or(false);
                 if crate::core::runstate::RUN_STATE
                     .state()
@@ -611,7 +608,6 @@ impl CoreManager {
                     .context(SysproxyFailure::CoreNotReady),
             );
         }
-        // tell the window when a background apply lands
         Handle::refresh_verge();
         crate::core::notification::retire_sidecar_failure();
         Ok(())
@@ -811,6 +807,14 @@ impl CoreManager {
     pub async fn change_core(&self, clash_core: &String) -> Result<()> {
         if !IVerge::VALID_CLASH_CORES.contains(&clash_core.as_str()) {
             anyhow::bail!("invalid clash core: {clash_core}");
+        }
+        let core_path = crate::utils::dirs::clash_core_path(clash_core)?;
+        if !core_path.is_file() {
+            anyhow::bail!("clash core {clash_core} is not installed");
+        }
+        // The Service only runs approved copies, which a freshly downloaded core does not have yet.
+        if clash_core != IVerge::BUNDLED_CLASH_CORE && matches!(SERVICE_MANAGER.current().await, ServiceStatus::Ready) {
+            crate::core::service::ensure_approved_core(&core_path).await?;
         }
 
         let previous = Config::verge().await.latest_arc().get_valid_clash_core();

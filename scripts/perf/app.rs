@@ -206,10 +206,10 @@ fn get_verge_config() -> serde_json::Value {
     serde_json::json!({"language": "en", "theme_mode": "light"})
 }
 
-pub fn run() -> std::process::ExitCode {
-    #[cfg(feature = "clippy")]
+pub(crate) fn run() -> std::process::ExitCode {
+    #[cfg(feature = "headless")]
     let context = tauri::test::mock_context(tauri::test::noop_assets());
-    #[cfg(not(feature = "clippy"))]
+    #[cfg(not(feature = "headless"))]
     let context = tauri::generate_context!();
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_wdio_webdriver::init())

@@ -10,7 +10,6 @@ import { nanoid } from 'nanoid'
 import { useEffect, useRef, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 
-// test icons
 import apple from '@/assets/image/test/apple.svg?raw'
 import github from '@/assets/image/test/github.svg?raw'
 import google from '@/assets/image/test/google.svg?raw'
@@ -20,12 +19,12 @@ import { TestItem } from '@/components/test/test-item'
 import { TestViewer, type TestViewerRef } from '@/components/test/test-viewer'
 import { useVerge } from '@/hooks/use-verge'
 import { emitTestAll } from '@/services/bus'
+import { showNotice } from '@/services/notice-service'
 
 import { EnhancedCard } from './enhanced-card'
 
 const TEST_LIST_SENSORS = [PointerSensor]
 
-// 自定义滚动条样式
 const ScrollBox = styled(Box)(({ theme }) => ({
   maxHeight: '180px',
   overflowY: 'auto',
@@ -39,7 +38,6 @@ const ScrollBox = styled(Box)(({ theme }) => ({
   },
 }))
 
-// 默认测试列表，移到组件外部避免重复创建
 const DEFAULT_TEST_LIST = [
   {
     uid: nanoid(),
@@ -72,12 +70,10 @@ export const TestCard = () => {
   const { verge, mutateVerge, patchVerge } = useVerge()
   const viewerRef = useRef<TestViewerRef>(null)
 
-  // 使用useMemo优化测试列表，避免每次渲染重新计算
   const testList = useMemo(() => {
     return verge?.test_list ?? DEFAULT_TEST_LIST
   }, [verge?.test_list])
 
-  // 使用useCallback优化函数引用，避免不必要的重新渲染
   const onTestListItemChange = useCallback(
     (uid: string, patch?: Partial<IVergeTestItem>) => {
       if (!patch) {
@@ -97,7 +93,7 @@ export const TestCard = () => {
   const onDeleteTestListItem = useCallback(
     (uid: string) => {
       const newList = testList.filter((x) => x.uid !== uid)
-      patchVerge({ test_list: newList })
+      patchVerge({ test_list: newList }).catch(showNotice.error)
       mutateVerge((prev) => ({ ...prev, test_list: newList }))
     },
     [testList, patchVerge, mutateVerge],
@@ -130,12 +126,9 @@ export const TestCard = () => {
       const [removed] = newList.splice(oldIndex, 1)
       newList.splice(newIndex, 0, removed)
 
-      // 优化：先本地更新，再异步 patch，避免UI卡死
       mutateVerge((prev) => ({ ...prev, test_list: newList }))
       const patchFn = () => {
-        try {
-          patchVerge({ test_list: newList })
-        } catch {}
+        patchVerge({ test_list: newList }).catch(showNotice.error)
       }
       if (window.requestIdleCallback) {
         window.requestIdleCallback(patchFn)
@@ -146,14 +139,12 @@ export const TestCard = () => {
     [testList, mutateVerge, patchVerge],
   )
 
-  // 仅在verge首次加载时初始化测试列表
   useEffect(() => {
     if (verge && !verge.test_list) {
-      patchVerge({ test_list: DEFAULT_TEST_LIST })
+      patchVerge({ test_list: DEFAULT_TEST_LIST }).catch(showNotice.error)
     }
   }, [verge, patchVerge])
 
-  // 使用useMemo优化UI内容，减少渲染计算
   const renderTestItems = useMemo(
     () => (
       <Box

@@ -61,15 +61,16 @@ export function ProfileViewer({ onChange, ref }: ProfileViewerProps) {
       },
     })
 
-  // The handle only closes over stable form/state setters.
   useImperativeHandle(
     ref,
     () => ({
       create: () => {
+        reset()
         setOpenType('new')
         setOpen(true)
       },
       edit: (item: IProfileItem) => {
+        reset()
         if (item) {
           Object.entries(item).forEach(([key, value]) => {
             setValue(key as any, value)
@@ -79,7 +80,7 @@ export function ProfileViewer({ onChange, ref }: ProfileViewerProps) {
         setOpen(true)
       },
     }),
-    [setValue],
+    [reset, setValue],
   )
 
   const handleOk = useLockFn(
@@ -211,7 +212,6 @@ export function ProfileViewer({ onChange, ref }: ProfileViewerProps) {
         }
 
         setOpen(false)
-        setTimeout(() => reset(), 500)
         fileDataRef.current = null
 
         setTimeout(() => {
@@ -226,13 +226,9 @@ export function ProfileViewer({ onChange, ref }: ProfileViewerProps) {
   )
 
   const handleClose = () => {
-    try {
-      setOpen(false)
-      fileDataRef.current = null
-      setTimeout(() => reset(), 500)
-    } catch (e) {
-      console.warn('[ProfileViewer] handleClose error:', e)
-    }
+    if (loading) return
+    setOpen(false)
+    fileDataRef.current = null
   }
 
   const text = {

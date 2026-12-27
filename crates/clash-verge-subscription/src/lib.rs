@@ -1,13 +1,15 @@
 mod deep_link;
 mod error;
+mod masking;
 
 pub use deep_link::{SubscriptionLink, decode_subscription_link};
 pub use error::SubscriptionError;
+pub use masking::{mask_err, mask_url};
 
 use http::HeaderMap;
 use percent_encoding::percent_decode_str;
 use serde_yaml_ng::Mapping;
-use url::Url;
+use url::{Url, form_urlencoded};
 
 pub struct SubscriptionDocument<'a> {
     pub body: &'a str,
@@ -22,6 +24,20 @@ pub struct SubscriptionUsage {
     pub download: u64,
     pub total: u64,
     pub expire: u64,
+}
+
+/// Some providers append parameters to the path with `&` instead of `?`.
+pub fn parse_subscription_url(input: &str) -> Result<Url, url::ParseError> {
+    let mut url = Url::parse(input)?;
+    if url.query().is_none()
+        && let Some(index) = url.path().find('&')
+    {
+        let path = url.path().to_owned();
+        url.set_path(&path[..index]);
+        url.query_pairs_mut()
+            .extend_pairs(form_urlencoded::parse(&path.as_bytes()[index + 1..]));
+    }
+    Ok(url)
 }
 
 pub fn decode_subscription<'a>(
@@ -44,8 +60,8 @@ pub fn decode_subscription<'a>(
 
         let value = value.to_str().unwrap_or("");
         Some(SubscriptionUsage {
-            upload: find_field(value, "upload", |field| field.parse().ok()).unwrap_or(0),
-            download: find_field(value, "download", |field| field.parse().ok()).unwrap_or(0),
+            upload: find_field(value, "upload", parse_usage_value).unwrap_or(0),
+            download: find_field(value, "download", parse_usage_value).unwrap_or(0),
             total: find_field(value, "total", |field| field.parse().ok()).unwrap_or(0),
             expire: find_field(value, "expire", |field| field.parse().ok()).unwrap_or(0),
         })
@@ -153,10 +169,31 @@ fn find_field<'a, T>(target: &'a str, key: &str, mut parse: impl FnMut(&'a str) 
     })
 }
 
+fn parse_usage_value(field: &str) -> Option<u64> {
+    field.parse::<u64>().ok().or_else(|| {
+        field
+            .parse::<f64>()
+            .ok()
+            .filter(|value| value.is_finite() && *value >= 0.0 && *value < u64::MAX as f64)
+            .map(|value| value as u64)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use http::HeaderValue;
+
+    #[test]
+    fn repairs_path_parameters_only_without_a_query() -> Result<(), url::ParseError> {
+        let url = parse_subscription_url("https://example.com/a%26b&x=%2B+y&x=a%20b#part")?;
+        assert_eq!(url.as_str(), "https://example.com/a%26b?x=%2B+y&x=a+b#part");
+
+        for input in ["https://example.com/a&b?", "https://example.com/a&b?x=1#part"] {
+            assert_eq!(parse_subscription_url(input)?.as_str(), input);
+        }
+        Ok(())
+    }
 
     #[test]
     fn decodes_metadata_and_preserves_provider_only_yaml() -> Result<(), Box<dyn std::error::Error>> {
@@ -185,6 +222,27 @@ mod tests {
         assert_eq!(document.home.as_deref(), Some("https://example.com/"));
         let usage = document.usage.ok_or("missing subscription usage")?;
         assert_eq!((usage.upload, usage.download, usage.total, usage.expire), (1, 2, 3, 4));
+        Ok(())
+    }
+
+    // Fractional upload/download values used to parse as 0 (#8850).
+    #[test]
+    fn parses_fractional_usage_values() -> Result<(), Box<dyn std::error::Error>> {
+        let url = Url::parse("https://example.com/sub.yaml")?;
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "subscription-userinfo",
+            HeaderValue::from_static(
+                "upload=21679083060.1; download=5684389285.4; total=85899345920; expire=1800801383",
+            ),
+        );
+
+        let document = decode_subscription(&url, &headers, "proxies: []")?;
+        let usage = document.usage.ok_or("missing subscription usage")?;
+        assert_eq!(
+            (usage.upload, usage.download, usage.total, usage.expire),
+            (21679083060, 5684389285, 85899345920, 1800801383)
+        );
         Ok(())
     }
 

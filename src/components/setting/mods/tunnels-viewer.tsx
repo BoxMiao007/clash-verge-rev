@@ -20,6 +20,7 @@ import { useProxiesData } from '@/providers/app-data-context'
 import { probeListener, type ListenerTransport } from '@/services/cmds'
 import { showNotice } from '@/services/notice-service'
 import {
+  isChainNodeName,
   isInteractableMember,
   rebindMemberOccurrence,
   resolveMember,
@@ -94,7 +95,6 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
       setValues(buildInitialValues())
       setDraftTunnels(() => clash?.tunnels ?? [])
       setOpen(true)
-      // 如果没有隧道，则自动展开
       setExpanded((clash?.tunnels ?? []).length === 0)
     },
     close: () => {
@@ -118,9 +118,16 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
     })
   }, [draftTunnels])
 
-  const { proxyView } = useProxiesData()
+  const { proxyView } = useProxiesData(open)
 
-  const proxyGroups = useMemo(() => proxyView?.groups ?? [], [proxyView])
+  const proxyGroups = useMemo(
+    () =>
+      proxyView?.groups.map((group) => ({
+        ...group,
+        members: group.members.filter(({ name }) => !isChainNodeName(name)),
+      })) ?? [],
+    [proxyView],
+  )
 
   const groupNames = useMemo<string[]>(
     () => proxyGroups.map((group) => group.name),
@@ -151,7 +158,6 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
   const selectedProxyToken = selectedProxyOption
     ? proxyOptionToken(selectedProxyOption)
     : ''
-  // A group or member missing from the proxy view reads as the default.
   const effectiveGroup = proxyGroups.some(({ name }) => name === values.group)
     ? values.group
     : ''
@@ -179,7 +185,6 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
   const handleAdd = async () => {
     const { localAddr, localPort, targetAddr, targetPort, network } = values
 
-    // 基础非空校验
     if (!localAddr || !localPort || !targetAddr || !targetPort) {
       showNotice.error(
         'settings.sections.clash.form.fields.tunnels.messages.incomplete',
@@ -187,7 +192,6 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
       return
     }
 
-    // 本地地址校验（host）
     const localHost = normalizeListenHost(localAddr)
     if (!localHost) {
       showNotice.error(
@@ -196,14 +200,12 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
       return
     }
 
-    // 本地端口校验 (port)
     if (!isValidPort(localPort)) {
       showNotice.error(
         'settings.sections.clash.form.fields.tunnels.messages.invalidLocalPort',
       )
       return
     }
-    // 目标地址校验 (host)
     const targetHost = normalizeHost(targetAddr)
     if (!targetHost) {
       showNotice.error(
@@ -212,7 +214,6 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
       return
     }
 
-    // 目标端口校验 (port)
     if (!isValidPort(targetPort)) {
       showNotice.error(
         'settings.sections.clash.form.fields.tunnels.messages.invalidTargetPort',
@@ -232,7 +233,6 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
       return
     }
 
-    // 构造新 entry
     const transports: ListenerTransport[] =
       network === 'tcp+udp' ? ['tcp', 'udp'] : [network]
     const entry: TunnelEntry = {
@@ -265,7 +265,6 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
       return
     }
 
-    // 写入配置 + 清空输入
     setDraftTunnels(candidateTunnels)
 
     setValues((v) => ({
@@ -285,7 +284,7 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
   return (
     <BaseDialog
       open={open}
-      title={t('settings.sections.clash.form.fields.tunnels.title')}
+      title={t('settings.sections.clash.form.fields.tunnels.forwarding')}
       contentSx={{ width: 450 }}
       okBtn={t('shared.actions.save')}
       cancelBtn={t('shared.actions.cancel')}
@@ -298,7 +297,7 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
       onOk={handleSave}
     >
       <span data-settings-dialog="tunnels-viewer" />
-      <List>
+      <List data-setting-target="settings.sections.clash.form.fields.tunnels.forwarding">
         {draftTunnels.length > 0 && (
           <>
             <ListItem
@@ -359,8 +358,6 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
             sx={{ padding: '8px 0' }}
           >
             <div style={{ width: '100%' }}>
-              {/* 输入框区域 */}
-              {/* 协议 */}
               <ListItem sx={{ padding: '6px 2px' }}>
                 <ListItemText
                   primary={t(
@@ -384,7 +381,6 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
                 </Select>
               </ListItem>
 
-              {/* 本地监听地址 */}
               <ListItem
                 data-setting-target="settings.sections.clash.form.fields.tunnels.localAddr"
                 sx={{ padding: '6px 2px' }}
@@ -406,7 +402,6 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
                 />
               </ListItem>
 
-              {/* 本地监听端口 */}
               <ListItem
                 data-setting-target="settings.sections.clash.form.fields.tunnels.localPort"
                 sx={{ padding: '6px 2px' }}
@@ -429,7 +424,6 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
                 />
               </ListItem>
 
-              {/* 目标服务器地址 */}
               <ListItem
                 data-setting-target="settings.sections.clash.form.fields.tunnels.targetAddr"
                 sx={{ padding: '6px 2px' }}
@@ -451,7 +445,6 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
                 />
               </ListItem>
 
-              {/* 目标服务器端口 */}
               <ListItem
                 data-setting-target="settings.sections.clash.form.fields.tunnels.targetPort"
                 sx={{ padding: '6px 2px' }}
@@ -474,7 +467,6 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
                 />
               </ListItem>
 
-              {/* 代理组 */}
               <ListItem
                 data-setting-target="settings.sections.clash.form.fields.tunnels.proxyGroup"
                 sx={{ padding: '6px 2px' }}
@@ -539,7 +531,6 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
                 </Select>
               </ListItem>
 
-              {/* 代理节点 */}
               <ListItem
                 data-setting-target="settings.sections.clash.form.fields.tunnels.proxyNode"
                 sx={{ padding: '6px 2px' }}
@@ -581,7 +572,7 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
                         : null,
                     }))
                   }}
-                  disabled={!effectiveGroup} // 没选组就禁用
+                  disabled={!effectiveGroup}
                 >
                   <MenuItem value="">
                     {t('settings.sections.clash.form.fields.tunnels.default')}
@@ -602,7 +593,6 @@ export const TunnelsViewer = forwardRef<TunnelsViewerRef>((_, ref) => {
                 </Select>
               </ListItem>
 
-              {/* 添加按钮 */}
               <Button
                 data-setting-target="settings.sections.clash.form.fields.tunnels.actions.add"
                 variant="contained"

@@ -12,19 +12,22 @@
 
 use crate::{
     config::{Config, IVerge},
-    core::{CoreManager, manager::RunningMode},
-    utils::network::{NetworkManager, ProxyType},
+    core::{CoreManager, manager::RunningMode, updater::DownloadEvent},
+    utils::{
+        dirs,
+        network::{NetworkManager, ProxyType},
+    },
 };
 use anyhow::{Context as _, Result, anyhow, bail};
 use clash_verge_logging::{Type, logging};
 use std::{
-    env::current_exe,
     ffi::OsStr,
     fs::File,
     path::{Path, PathBuf},
     process::Command,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::atomic::{AtomicBool, AtomicU64, Ordering},
 };
+use tokio_util::sync::CancellationToken;
 
 const RELEASE_VERSION_URL: &str = "https://github.com/MetaCubeX/mihomo/releases/latest/download/version.txt";
 const ALPHA_BASE_URL: &str = "https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha";
@@ -32,8 +35,7 @@ const RELEASE_DOWNLOAD_URL: &str = "https://github.com/MetaCubeX/mihomo/releases
 const MEOW_LATEST_API_URL: &str = "https://api.github.com/repos/meow-rs/meow-rs/releases/latest";
 const MEOW_DOWNLOAD_URL: &str = "https://github.com/meow-rs/meow-rs/releases/download";
 const VERSION_TIMEOUT_SECS: u64 = 20;
-const PACKAGE_TIMEOUT_SECS: u64 = 300;
-/// Well above any real core package, low enough that a wrong response cannot exhaust memory.
+const PACKAGE_STALL_SECS: u64 = 30;
 const MAX_PACKAGE_BYTES: usize = 64 * 1024 * 1024;
 
 /// meow release 资产的 target triple,按 (OS, ARCH) 查表(数据而非散落 if)。
@@ -50,6 +52,7 @@ const MEOW_ASSET_TARGETS: &[(&str, &str, &str)] = &[
 static STAGING_GENERATION: AtomicU64 = AtomicU64::new(0);
 /// `.rollback` and `.old` are fixed paths, so two upgrades must not overlap.
 static UPGRADE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static DOWNLOAD_CANCEL: parking_lot::Mutex<Option<CancellationToken>> = parking_lot::Mutex::new(None);
 
 #[derive(Debug, serde::Serialize, specta::Type)]
 pub struct CoreUpgradeReport {
@@ -63,7 +66,7 @@ pub async fn upgrade_core(force: bool) -> Result<CoreUpgradeReport> {
     tracing::Span::current().record("core", tracing::field::display(&core));
     let meow = IVerge::is_meow_core(&core);
     let alpha = !meow && core.ends_with("-alpha");
-    let target = managed_core_path(&core)?;
+    let target = dirs::clash_core_path(&core)?;
 
     // A core already broken by the in-place updater cannot report a version; upgrading is the repair.
     let installed = read_core_version(&target).unwrap_or_else(|error| {
@@ -89,7 +92,7 @@ pub async fn upgrade_core(force: bool) -> Result<CoreUpgradeReport> {
     let package = if meow {
         download_meow_package(&latest).await?
     } else {
-        download_package(proxy, alpha, &latest).await?
+        download_package(proxy, alpha, &latest, &|_| {}).await?
     };
     let staged = stage_core(&target, &package, &latest, &core)?;
 
@@ -151,12 +154,6 @@ async fn publish_staged_core(staged: StagedCore, target: &Path, core: &str, inst
             && std::fs::rename(&rollback, target).is_ok()
         {
             logging!(warn, Type::Core, "core upgrade: rolled back to {installed:?}");
-            // Only a staging that SUCCEEDED left the failing bytes in the approved copy, and only
-            // then must the restore reach it too — otherwise the restart below would spawn the
-            // very core that just failed. Refused or never-attempted staging left the approved
-            // copy untouched, and re-staging would raise an elevation prompt for a no-op. This is
-            // deliberately not gated on the current running mode, which reads NotRunning after
-            // the very crash being rolled back.
             if matches!(service_staging, ServiceStaging::Succeeded)
                 && let Err(stage_error) = crate::core::service::stage_approved_core(target)
             {
@@ -187,13 +184,6 @@ async fn publish_staged_core(staged: StagedCore, target: &Path, core: &str, inst
     Ok(())
 }
 
-/// Whether this upgrade handed bytes to the Service's approved core directory.
-///
-/// Three states matter, not two: a staging that never ran (publish failed, or sidecar mode) left
-/// the approved copy alone just like a refused one, but only a SUCCEEDED staging obliges the
-/// rollback path to restore that copy as well. A user who upgrades in sidecar mode and later
-/// switches to service mode runs the previously approved core until the next elevated
-/// (re)install or upgrade; the Service logs that drift on every spawn.
 #[derive(Clone, Copy)]
 enum ServiceStaging {
     NotAttempted,
@@ -201,17 +191,50 @@ enum ServiceStaging {
     Refused,
 }
 
-/// The sidecar next to the app executable. On macOS development builds the Service runs a
-/// staged copy of this file, so writing here is what makes an upgrade survive the next start.
-fn managed_core_path(core: &str) -> Result<PathBuf> {
-    let extension = if cfg!(windows) { ".exe" } else { "" };
-    let path = current_exe()
-        .context("failed to locate the current executable")?
-        .with_file_name(format!("{core}{extension}"));
-    Ok(path)
+/// Installs a core that is not bundled with the app; returns false when cancelled.
+pub async fn download_core(core: &str, on_event: impl Fn(DownloadEvent) + Sync) -> Result<bool> {
+    if core == IVerge::BUNDLED_CLASH_CORE || IVerge::is_meow_core(core) || !IVerge::VALID_CLASH_CORES.contains(&core) {
+        bail!("clash core {core} cannot be downloaded");
+    }
+    // A download waiting here has no cancel token yet, so it must not queue behind an upgrade.
+    let _serialized = UPGRADE_LOCK
+        .try_lock()
+        .context("another core upgrade or download is in progress")?;
+    let target = dirs::clash_core_path(core)?;
+    if target.is_file() {
+        return Ok(true);
+    }
+
+    let cancel = CancellationToken::new();
+    *DOWNLOAD_CANCEL.lock() = Some(cancel.clone());
+    let installed = tokio::select! {
+        installed = install_core(core, &target, &on_event) => installed,
+        () = cancel.cancelled() => Ok(()),
+    };
+    DOWNLOAD_CANCEL.lock().take();
+    installed?;
+    // A cancel that raced the last poll still wins.
+    Ok(!cancel.is_cancelled())
 }
 
-/// Pins the package to the resolved version, so a release moving on mid-upgrade cannot 404.
+pub fn cancel_core_download() {
+    // Cancelled under the lock, so the state `download_core` reads after taking the token back is final.
+    let mut slot = DOWNLOAD_CANCEL.lock();
+    if let Some(cancel) = slot.take() {
+        cancel.cancel();
+    }
+}
+
+async fn install_core(core: &str, target: &Path, on_event: &(dyn Fn(DownloadEvent) + Sync)) -> Result<()> {
+    let alpha = core.ends_with("-alpha");
+    let (proxy, latest) = resolve_latest_version(alpha).await?;
+    let package = download_package(proxy, alpha, &latest, on_event).await?;
+    if let Some(directory) = target.parent() {
+        std::fs::create_dir_all(directory).with_context(|| format!("failed to create {}", directory.display()))?;
+    }
+    stage_core(target, &package, &latest, core)?.publish(target)
+}
+
 fn package_url(alpha: bool, version: &str) -> Result<std::string::String> {
     let asset = asset_base_name(alpha)?;
     let extension = if cfg!(windows) { "zip" } else { "gz" };
@@ -222,7 +245,7 @@ fn package_url(alpha: bool, version: &str) -> Result<std::string::String> {
     })
 }
 
-/// Mirrors the asset map in `scripts/prebuild.mjs` so an upgrade keeps the build variant
+/// Mirrors the asset map in `scripts/build/prebuild.mjs` so an upgrade keeps the build variant
 /// the bundled sidecar was taken from.
 fn asset_base_name(alpha: bool) -> Result<&'static str> {
     let arch = std::env::consts::ARCH;
@@ -256,7 +279,6 @@ fn asset_base_name(alpha: bool) -> Result<&'static str> {
     Ok(name)
 }
 
-/// Returns the proxy that reached GitHub so the package download reuses it.
 #[tracing::instrument(skip_all, level = "debug", fields(alpha))]
 async fn resolve_latest_version(alpha: bool) -> Result<(ProxyType, std::string::String)> {
     let url = if alpha {
@@ -333,7 +355,6 @@ async fn probe_until_usable(
     Err(last_error.unwrap_or_else(|| anyhow!("failed to read the latest core version from {url}")))
 }
 
-/// Keeps error pages, and anything that could steer the package URL, out of the version.
 fn is_usable_version(version: &str) -> bool {
     version.starts_with(|c: char| c.is_ascii_alphanumeric())
         && version.len() <= 64
@@ -352,14 +373,33 @@ fn strip_release_v_prefix(version: &str) -> &str {
     version.strip_prefix('v').unwrap_or(version)
 }
 
-async fn download_package(proxy: ProxyType, alpha: bool, version: &str) -> Result<Vec<u8>> {
+async fn download_package(
+    proxy: ProxyType,
+    alpha: bool,
+    version: &str,
+    on_event: &(dyn Fn(DownloadEvent) + Sync),
+) -> Result<Vec<u8>> {
     let url = package_url(alpha, version)?;
     logging!(info, Type::Core, "core upgrade: downloading {url}");
 
-    NetworkManager::new()
-        .get_bytes(&url, proxy, Some(PACKAGE_TIMEOUT_SECS), MAX_PACKAGE_BYTES)
+    let started = AtomicBool::new(false);
+    let package = NetworkManager::new()
+        .get_bytes(
+            &url,
+            proxy,
+            PACKAGE_STALL_SECS,
+            MAX_PACKAGE_BYTES,
+            &|chunk_length, content_length| {
+                if !started.swap(true, Ordering::Relaxed) {
+                    on_event(DownloadEvent::Started { content_length });
+                }
+                on_event(DownloadEvent::Progress { chunk_length });
+            },
+        )
         .await
-        .with_context(|| format!("failed to download {url}"))
+        .with_context(|| format!("failed to download {url}"))?;
+    on_event(DownloadEvent::Finished);
+    Ok(package)
 }
 
 /// 查当前运行平台对应的 meow release 资产 target triple。
@@ -378,7 +418,7 @@ fn meow_asset_target() -> Result<&'static str> {
 }
 
 /// 把 meow 包钉到已解析的版本:`meow-<tag>-<target>.zip`(Windows)
-/// 或 `.tar.gz`(其余),与 `scripts/prebuild.mjs` 下载的是同一份资产。
+/// 或 `.tar.gz`(其余),与 `scripts/build/prebuild.mjs` 下载的是同一份资产。
 fn meow_package_url(version: &str) -> Result<std::string::String> {
     let target = meow_asset_target()?;
     let extension = if cfg!(windows) { "zip" } else { "tar.gz" };
@@ -388,12 +428,12 @@ fn meow_package_url(version: &str) -> Result<std::string::String> {
 }
 
 /// meow 包下载与 GEO 更新共用逐出口探测通道(缘由见 `proxy_download`);包体积上限
-/// 与超时沿用 mihomo 包下载的同一组常量。
+/// 与无数据超时沿用 mihomo 包下载的同一组常量。
 async fn download_meow_package(version: &str) -> Result<Vec<u8>> {
     let url = meow_package_url(version)?;
     logging!(info, Type::Core, "内核升级: 下载 {url}");
 
-    super::proxy_download::download_via_proxies(&url, PACKAGE_TIMEOUT_SECS, MAX_PACKAGE_BYTES, "内核升级").await
+    super::proxy_download::download_via_proxies(&url, PACKAGE_STALL_SECS, MAX_PACKAGE_BYTES, "内核升级").await
 }
 
 /// A staged core that is removed unless publishing renamed it away.
@@ -520,8 +560,7 @@ fn unpack_meow(package: &[u8], out: &mut File) -> Result<()> {
         let is_binary = entry
             .path()
             .ok()
-            .and_then(|path| path.file_name().map(|name| name == OsStr::new("meow")))
-            .unwrap_or(false);
+            .is_some_and(|path| path.file_name().is_some_and(|name| name == OsStr::new("meow")));
         if is_binary {
             return std::io::copy(&mut entry, out)
                 .map(|_| ())
@@ -544,8 +583,7 @@ fn unpack_meow(package: &[u8], out: &mut File) -> Result<()> {
             let entry_name = entry.name().context("failed to read the meow core entry name")?;
             Path::new(entry_name.as_ref())
                 .file_name()
-                .map(|name| name == OsStr::new("meow.exe"))
-                .unwrap_or(false)
+                .is_some_and(|name| name == OsStr::new("meow.exe"))
         };
         if is_binary {
             return std::io::copy(&mut entry, out)
@@ -576,7 +614,6 @@ impl StagedCore {
             .with_context(|| format!("failed to move the running core aside from {}", target.display()))?;
 
         if let Err(error) = std::fs::rename(&self.path, target) {
-            // Say where the old core went when it cannot be put back either.
             return match std::fs::rename(&displaced, target) {
                 Ok(()) => Err(error).with_context(|| format!("failed to publish the core to {}", target.display())),
                 Err(restore) => Err(error).with_context(|| {
@@ -754,6 +791,26 @@ mod tests {
         (directory, file)
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn mihomo_unpack_still_takes_the_single_flat_payload() {
+        use super::unpack;
+        use std::io::Write as _;
+
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        zip.start_file("mihomo-windows-amd64-v2.exe", options).unwrap();
+        zip.write_all(b"mihomo-binary-bytes").unwrap();
+        let package = zip.finish().unwrap().into_inner();
+
+        let (directory, mut out) = temp_unpack_sink("mihomo");
+        unpack(&package, &mut out, "verge-mihomo").expect("flat zip must unpack as before");
+        drop(out);
+        assert_eq!(std::fs::read(directory.join("staged")).unwrap(), b"mihomo-binary-bytes");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[cfg(not(windows))]
     #[test]
     fn mihomo_unpack_still_takes_the_single_flat_payload() {
         use super::unpack;

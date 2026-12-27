@@ -33,7 +33,6 @@ export const TestItem = ({ itemData, onEdit, onDelete: removeTest }: Props) => {
       const result = await cmdTestDelay(url!)
       setDelay(result)
     } catch (err) {
-      // A failed test must not leave the item stuck in the loading state.
       setDelay(-1)
       showNotice.error(err)
     }
@@ -58,8 +57,6 @@ export const TestItem = ({ itemData, onEdit, onDelete: removeTest }: Props) => {
     { label: t('shared.actions.delete'), handler: onDelete },
   ]
 
-  // Store bump replaces the per-item event subscription; skip the initial
-  // mount value and call through a ref so url changes do not re-trigger tests.
   const testAllCounter = useTestAllCounter()
   const onDelayRef = useRef(onDelay)
   onDelayRef.current = onDelay
@@ -132,7 +129,7 @@ export const TestItem = ({ itemData, onEdit, onDelete: removeTest }: Props) => {
               onClick={(e) => {
                 e.preventDefault()
                 e.stopPropagation()
-                onDelay()
+                void onDelay()
               }}
               sx={({ palette }) => ({
                 ':hover': { bgcolor: alpha(palette.primary.main, 0.15) },
@@ -143,13 +140,12 @@ export const TestItem = ({ itemData, onEdit, onDelete: removeTest }: Props) => {
           )}
 
           {delay >= 0 && (
-            // 显示延迟
             <Widget
               className="the-delay"
               onClick={(e) => {
                 e.preventDefault()
                 e.stopPropagation()
-                onDelay()
+                void onDelay()
               }}
               sx={({ palette }) => ({
                 color: delayManager.formatDelayColor(delay),

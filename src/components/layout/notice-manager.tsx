@@ -170,14 +170,13 @@ const resolveNoticeMessage = (
             wordBreak: 'break-all',
           }}
         >
-          {String(i18n.params?.command ?? '')}
+          {typeof i18n.params?.command === 'string' ? i18n.params.command : ''}
         </Box>
       </>
     )
   }
 
   const source = (i18n.params ?? {}) as Record<string, unknown>
-  // Bound both parameters and their final interpolation.
   const params =
     options?.bounded === false
       ? source
@@ -241,7 +240,7 @@ const extractNoticeCopyText = (input: unknown): string | undefined => {
   try {
     return JSON.stringify(input)
   } catch {
-    return String(input)
+    return typeof input === 'bigint' ? input.toString() : undefined
   }
 }
 

@@ -1,5 +1,5 @@
 import { LanRounded, SettingsRounded } from '@mui/icons-material'
-import { MenuItem, Select, TextField, Typography } from '@mui/material'
+import { List, MenuItem, Select, TextField, Typography } from '@mui/material'
 import { useLockFn } from 'ahooks'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -31,8 +31,10 @@ import { HeaderConfiguration } from './mods/external-controller-cors'
 import { GuardState } from './mods/guard-state'
 import { NetworkInterfaceViewer } from './mods/network-interface-viewer'
 import { SettingItem, SettingList } from './mods/setting-comp'
+import { TailscaleViewer } from './mods/tailscale-viewer'
 import { TunnelsViewer } from './mods/tunnels-viewer'
 import { WebUIViewer } from './mods/web-ui-viewer'
+import { useSettingDialog } from './settings-search-context'
 
 const isWIN = getSystem() === 'windows'
 
@@ -77,9 +79,22 @@ const SettingClash = ({ onError }: Props) => {
   const dnsRef = useRef<DialogRef>(null)
   const corsRef = useRef<DialogRef>(null)
   const tunnelRef = useRef<DialogRef>(null)
+  const [tunnelPanel, setTunnelPanel] = useState<'menu' | 'tailscale' | null>(
+    null,
+  )
+  const closeTunnelPanel = () => setTunnelPanel(null)
+  useSettingDialog(
+    undefined,
+    'tailscale-viewer',
+    tunnelPanel === 'tailscale',
+    () => ({
+      open: () => setTunnelPanel('tailscale'),
+      close: closeTunnelPanel,
+    }),
+  )
 
   const onChangeData = (patch: Partial<IConfigData>) => {
-    mutateClash((old) => ({ ...old!, ...patch }), false)
+    mutateClash((old) => ({ ...old!, ...patch }), false).catch(console.error)
   }
   const onUpdateGeo = async () => {
     try {
@@ -125,7 +140,7 @@ const SettingClash = ({ onError }: Props) => {
           setDnsConfirmation(null)
         }
         mutateVerge()
-        mutateClash()
+        mutateClash().catch(console.error)
       } catch (err: any) {
         showNotice.error(err)
       } finally {
@@ -170,7 +185,48 @@ const SettingClash = ({ onError }: Props) => {
         </Typography>
       </BaseDialog>
       <HeaderConfiguration ref={corsRef} />
+      <BaseDialog
+        open={tunnelPanel === 'menu'}
+        title={t('settings.sections.clash.form.fields.tunnels.title')}
+        contentSx={{ width: 420, maxWidth: '100%', boxSizing: 'border-box' }}
+        okBtn={t('shared.actions.close')}
+        disableCancel
+        onClose={closeTunnelPanel}
+        onOk={closeTunnelPanel}
+      >
+        <List disablePadding>
+          <SettingItem
+            label={t('settings.sections.clash.form.fields.tunnels.forwarding')}
+            secondary={t(
+              'settings.sections.clash.form.fields.tunnels.description',
+            )}
+            onClick={() => {
+              closeTunnelPanel()
+              tunnelRef.current?.open()
+            }}
+          />
+          <SettingItem
+            label={t('settings.modals.tailscale.title')}
+            secondary={
+              verge?.tailscale?.enabled
+                ? [
+                    t('shared.statuses.enabled'),
+                    verge.tailscale.hostname,
+                    verge.tailscale.exit_node_mode !== 'off' &&
+                      verge.tailscale.exit_node,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : t('settings.modals.tailscale.description')
+            }
+            onClick={() => setTunnelPanel('tailscale')}
+          />
+        </List>
+      </BaseDialog>
       <TunnelsViewer ref={tunnelRef} />
+      {tunnelPanel === 'tailscale' && (
+        <TailscaleViewer onClose={closeTunnelPanel} />
+      )}
       <SettingItem
         data-setting-target="settings.sections.clash.form.fields.allowLan"
         label={t('settings.sections.clash.form.fields.allowLan')}
@@ -379,7 +435,11 @@ const SettingClash = ({ onError }: Props) => {
       <SettingItem
         data-setting-target="settings.sections.clash.form.fields.tunnels.title"
         label={t('settings.sections.clash.form.fields.tunnels.title')}
-        onClick={() => tunnelRef.current?.open()}
+        secondary={[
+          t('settings.sections.clash.form.fields.tunnels.forwarding'),
+          t('settings.modals.tailscale.title'),
+        ].join(' · ')}
+        onClick={() => setTunnelPanel('menu')}
       />
     </SettingList>
   )

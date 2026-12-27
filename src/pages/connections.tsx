@@ -30,11 +30,8 @@ import {
   ConnectionDetail,
   ConnectionDetailRef,
 } from '@/components/connection/connection-detail'
-import { ConnectionRowItem } from '@/components/connection/connection-row-item'
-import {
-  getConnectionStartTime,
-  useConnectionRowViews,
-} from '@/components/connection/connection-row-view'
+import { VisibleConnectionRowItem } from '@/components/connection/connection-row-item'
+import { getConnectionStartTime } from '@/components/connection/connection-row-view'
 import type { ConnectionRuleKind } from '@/components/connection/connection-rule'
 import { ConnectionTable } from '@/components/connection/connection-table'
 import { CapabilityNotice } from '@/components/shared/capability-notice'
@@ -54,9 +51,10 @@ const ORDER_OPTIONS = [
     id: 'default',
     labelKey: 'connections.components.order.default',
     fn: (list: IConnectionsItem[]) =>
-      list.sort(
-        (a, b) => getConnectionStartTime(b) - getConnectionStartTime(a),
-      ),
+      list
+        .map((item) => ({ item, startTime: getConnectionStartTime(item) }))
+        .sort((a, b) => b.startTime - a.startTime)
+        .map(({ item }) => item),
   },
   {
     id: 'uploadSpeed',
@@ -134,7 +132,8 @@ const ConnectionsPage = () => {
         !hasSearch ||
         match(host || '') ||
         match(destinationIP || '') ||
-        match(process || '')
+        match(process || '') ||
+        conn.chains.some(match)
       )
     })
 
@@ -149,11 +148,11 @@ const ConnectionsPage = () => {
     curOrderOpt,
   ])
 
-  const displayRows = useConnectionRowViews(
-    isTableLayout ? EMPTY_CONNECTIONS : filterConn,
-  )
-
   const detailRef = useRef<ConnectionDetailRef>(null!)
+  const filterConnRef = useRef(filterConn)
+  filterConnRef.current = filterConn
+  const connectionsTypeRef = useRef(connectionsType)
+  connectionsTypeRef.current = connectionsType
 
   const selectConnectionsType = useCallback(
     (type: 'active' | 'closed') => {
@@ -167,16 +166,16 @@ const ConnectionsPage = () => {
 
   const showDetailById = useCallback(
     (id: string, preferredKind: ConnectionRuleKind = 'domain') => {
-      const connection = filterConn.find((item) => item.id === id)
+      const connection = filterConnRef.current.find((item) => item.id === id)
       if (connection) {
         detailRef.current?.open(
           connection,
-          connectionsType === 'closed',
+          connectionsTypeRef.current === 'closed',
           preferredKind,
         )
       }
     },
-    [connectionsType, filterConn],
+    [],
   )
 
   const onCloseAll = useLockFn(() =>
@@ -349,11 +348,11 @@ const ConnectionsPage = () => {
       ) : (
         <VirtualList
           key={connectionsType}
-          count={displayRows.length}
+          count={filterConn.length}
           estimateSize={56}
           renderItem={(i) => (
-            <ConnectionRowItem
-              row={displayRows[i]}
+            <VisibleConnectionRowItem
+              connection={filterConn[i]}
               closed={connectionsType === 'closed'}
               onShowDetail={showDetailById}
             />

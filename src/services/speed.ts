@@ -43,7 +43,7 @@ export const speedIdentityOfNode = (node: ProxyNodeView): string => {
     : `c|${source.proxyName}`
 }
 
-export const speedIdentityOfMember = (
+const speedIdentityOfMember = (
   member: InteractableProxyMember | ResolvedProxyMember,
 ): string => {
   if (member.kind === 'group') return `g|${member.ref.name}`
@@ -116,7 +116,7 @@ class SpeedManager {
       }
     }
 
-    Promise.resolve().then(run)
+    void Promise.resolve().then(run)
   }
 
   private scheduleItemFlush() {
@@ -331,7 +331,10 @@ class SpeedManager {
         )
         this.slotPorts = usable.some((port) => port != null) ? usable : null
       } catch (error) {
-        console.error('[SpeedManager] 读取并行测速槽失败,回退 GLOBAL 通道', error)
+        console.error(
+          '[SpeedManager] 读取并行测速槽失败,回退 GLOBAL 通道',
+          error,
+        )
         this.slotPorts = null
       } finally {
         this.slotLoad = null
@@ -532,7 +535,13 @@ class SpeedManager {
         debugLog(
           `[SpeedManager] 测速槽通道不可用，回退 GLOBAL 通道，代理: ${name}`,
         )
-        result = await this.raceCommand(null, apiName, url, windowSecs, maxBytes)
+        result = await this.raceCommand(
+          null,
+          apiName,
+          url,
+          windowSecs,
+          maxBytes,
+        )
       }
 
       let update: SpeedUpdate

@@ -1153,7 +1153,9 @@ mod tests {
         let (addr, server) = spawn_http_server(Duration::ZERO, 1024, Duration::ZERO, 100).await;
         let client = reqwest::Client::builder().build().unwrap();
         let url = format!("http://{addr}/tiny.yaml");
-        let err = timed_download(&client, &url, Duration::from_secs(1), None)
+        // 窗口放宽到 5s:保证 100KB 小样本能在窗口内 EOF(慢速/代理环境下 1s 可能收不完,
+        // 会落到窗口超时的正常返回分支而测不到"样本不足")。
+        let err = timed_download(&client, &url, Duration::from_secs(5), None)
             .await
             .unwrap_err();
 
@@ -1247,7 +1249,7 @@ mod tests {
     }
 
     #[test]
-    #[allow(clippy::unwrap_used)]
+    #[allow(clippy::unwrap_used, clippy::expect_used)]
     fn slot_injection_creates_listeners_and_hidden_groups() {
         let mut config = Mapping::new();
         config.insert("proxies".into(), test_proxies());

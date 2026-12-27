@@ -8,9 +8,9 @@ use anyhow::Result;
 use clash_verge_logging::{Type, logging};
 use log::LevelFilter;
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicBool, Ordering};
 use tristr::alias::String;
 
-/// ### `verge.yaml` schema
 #[derive(Default, Debug, Clone, Deserialize, Serialize, specta::Type)]
 #[serde(default)]
 pub struct IVerge {
@@ -32,7 +32,6 @@ pub struct IVerge {
 
     pub traffic_graph: Option<bool>,
 
-    /// show memory info (only for Mihomo)
     pub enable_memory_usage: Option<bool>,
 
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -66,6 +65,9 @@ pub struct IVerge {
     pub tun_tray_icon: Option<bool>,
 
     pub enable_tun_mode: Option<bool>,
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tailscale: Option<super::tailscale::TailscaleSettings>,
 
     pub enable_auto_launch: Option<bool>,
 
@@ -131,7 +133,6 @@ pub struct IVerge {
 
     pub enable_auto_delay_detection: Option<bool>,
 
-    /// 自动检测当前节点延迟的间隔（分钟）
     pub auto_delay_detection_interval_minutes: Option<u64>,
 
     pub enable_builtin_enhanced: Option<bool>,
@@ -145,12 +146,10 @@ pub struct IVerge {
 
     pub enable_auto_backup_schedule: Option<bool>,
 
-    /// Automatic backup interval in hours
     pub auto_backup_interval_hours: Option<u64>,
 
     pub auto_backup_on_change: Option<bool>,
 
-    /// verge 的各种 port 用于覆盖 clash 的各种 port
     #[cfg(not(target_os = "windows"))]
     pub verge_redir_port: Option<u16>,
 
@@ -209,7 +208,6 @@ pub struct IVerge {
 
     pub enable_auto_light_weight_mode: Option<bool>,
 
-    /// 自动进入轻量模式的延迟（分钟）
     pub auto_light_weight_minutes: Option<u64>,
 
     pub enable_hover_jump_navigator: Option<bool>,
@@ -244,9 +242,18 @@ pub struct IVergeTheme {
     pub css_injection: Option<String>,
 }
 
+/// Set when startup replaced a selected core that is no longer installed.
+static PENDING_CORE_FALLBACK_NOTICE: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn take_core_fallback_notice() -> bool {
+    PENDING_CORE_FALLBACK_NOTICE.swap(false, Ordering::Relaxed)
+}
+
 impl IVerge {
     // verge-meow 为 meow-rs 平级第二内核(工单 02);sidecar 名与配置取值共用同一前缀惯例。
     pub const VALID_CLASH_CORES: &'static [&'static str] = &["verge-mihomo", "verge-mihomo-alpha", "verge-meow"];
+    /// The only core shipped with the app; the others are downloaded on demand.
+    pub const BUNDLED_CLASH_CORE: &'static str = "verge-mihomo";
 
     /// meow 内核判定:meow 不支持 mihomo 系的 IPC external-controller,
     /// sidecar 下 API 只能走 TCP。内核差异分流的单一事实源,后续工单在此扩展。
@@ -274,6 +281,19 @@ impl IVerge {
                 );
                 config.clash_core = Some("verge-mihomo".into());
                 needs_fix = true;
+            } else if core_str != Self::BUNDLED_CLASH_CORE
+                && !dirs::clash_core_path(core_str).is_ok_and(|path| path.is_file())
+                && dirs::adopt_legacy_core(core_str).is_err()
+            {
+                logging!(
+                    warn,
+                    Type::Config,
+                    "clash core {core} is not installed, falling back to {}",
+                    Self::BUNDLED_CLASH_CORE
+                );
+                config.clash_core = Some(Self::BUNDLED_CLASH_CORE.into());
+                needs_fix = true;
+                PENDING_CORE_FALLBACK_NOTICE.store(true, Ordering::Relaxed);
             }
         } else {
             logging!(
@@ -393,7 +413,7 @@ impl IVerge {
             auto_switch_selector_group: Some(true),
             auto_check_update: Some(true),
             enable_builtin_enhanced: Some(true),
-            auto_log_clean: Some(2), // 1: 1天, 2: 7天, 3: 30天, 4: 90天
+            auto_log_clean: Some(2),
             enable_auto_backup_schedule: Some(false),
             auto_backup_interval_hours: Some(24),
             auto_backup_on_change: Some(true),
@@ -446,6 +466,11 @@ impl IVerge {
         patch_opt_field!(self, patch, tun_tray_icon);
 
         patch_opt_field!(self, patch, enable_tun_mode);
+        if let Some(network) = &patch.tailscale {
+            let mut settings = network.clone();
+            settings.auth_key = None;
+            self.tailscale = Some(settings);
+        }
         patch_opt_field!(self, patch, enable_auto_launch);
         patch_opt_field!(self, patch, enable_silent_start);
         patch_opt_field!(self, patch, enable_hover_jump_navigator);

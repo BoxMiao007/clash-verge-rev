@@ -98,8 +98,8 @@ export const DEFAULT_SPEEDTEST_WINDOW_SECS = 5
 
 /** 并行测速:并发数即唯一的并行开关,1 = 逐个测速;默认 4,允许 1–8(ADR-0005)。 */
 export const DEFAULT_SPEEDTEST_CONCURRENCY = 4
-export const MIN_SPEEDTEST_CONCURRENCY = 1
-export const MAX_SPEEDTEST_CONCURRENCY = 8
+const MIN_SPEEDTEST_CONCURRENCY = 1
+const MAX_SPEEDTEST_CONCURRENCY = 8
 
 /** 夹取并发数到允许区间并将非法输入回落默认值。 */
 export const clampSpeedtestConcurrency = (value: number): number =>
@@ -136,7 +136,7 @@ export const speedtestCommandBudgetMs = (
   SPEEDTEST_TRANSFER_GRACE_MS
 
 /** 并行测速槽组的名字前缀(与后端 feat/speedtest.rs 保持一致);前端据此隐藏内部组。 */
-export const SPEEDTEST_SLOT_GROUP_PREFIX = 'verge-speedtest-slot-'
+const SPEEDTEST_SLOT_GROUP_PREFIX = 'verge-speedtest-slot-'
 
 export const isSpeedtestSlotGroupName = (name: string): boolean =>
   name.startsWith(SPEEDTEST_SLOT_GROUP_PREFIX)
@@ -192,9 +192,7 @@ export const SPEEDTEST_URL_PRESETS: readonly SpeedtestUrlPreset[] = [
 ] as const
 
 /** 展示顺序:推荐项按标志置顶,其余保持声明顺序;不再手工维护第二份顺序。 */
-export const SPEEDTEST_URL_PRESET_OPTIONS = [
-  ...SPEEDTEST_URL_PRESETS,
-].sort(
+export const SPEEDTEST_URL_PRESET_OPTIONS = [...SPEEDTEST_URL_PRESETS].sort(
   (left, right) =>
     Number(Boolean(right.recommended)) - Number(Boolean(left.recommended)),
 )

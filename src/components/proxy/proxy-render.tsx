@@ -2,6 +2,7 @@ import {
   ExpandLessRounded,
   ExpandMoreRounded,
   InboxRounded,
+  LinkRounded,
 } from '@mui/icons-material'
 import {
   alpha,
@@ -18,8 +19,9 @@ import { useTranslation } from 'react-i18next'
 
 import { useIconCache } from '@/hooks/use-icon-cache'
 import { useVerge } from '@/hooks/use-verge'
+import type { ProxyChain_Serialize as SavedChain } from '@/services/bindings'
 import { useThemeMode } from '@/services/states'
-import type { ResolvedProxyMember } from '@/types/proxy-view'
+import { isChainActive, type ResolvedProxyMember } from '@/types/proxy-view'
 
 import { ProxyGroupHeaderBlock } from './proxy-group-header-block'
 import { ProxyGroupTools } from './proxy-group-tools'
@@ -32,6 +34,7 @@ import type { IRenderItem } from './use-render-list'
 interface RenderProps {
   item: IRenderItem
   stickyed?: boolean
+  chain?: SavedChain
   isChainMode?: boolean
   onLocation: (groupName: string) => void
   onCheckAll: (groupName: string) => void
@@ -49,6 +52,7 @@ const ProxyGroupHeader = (props: RenderProps) => {
   const {
     item,
     stickyed = false,
+    chain,
     onLocation,
     onCheckAll,
     onSpeedCheckAll,
@@ -56,6 +60,7 @@ const ProxyGroupHeader = (props: RenderProps) => {
     onGroupToggle,
   } = props
   const { group, headState } = item
+  const chainActive = chain && isChainActive(group, chain)
   const { verge } = useVerge()
   const enable_group_icon = verge?.enable_group_icon ?? true
   const toolsOnLeft = verge?.proxy_group_tools_position === 'left'
@@ -101,7 +106,21 @@ const ProxyGroupHeader = (props: RenderProps) => {
       )}
       <ListItemText
         sx={{ flex: '0 1 auto', minWidth: 0 }}
-        primary={<StyledPrimary>{group.name}</StyledPrimary>}
+        primary={
+          <Box
+            component="span"
+            sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}
+          >
+            <StyledPrimary>{group.name}</StyledPrimary>
+            {chainActive && (
+              <LinkRounded
+                color="primary"
+                fontSize="small"
+                titleAccess={t('proxies.page.actions.toggleChain')}
+              />
+            )}
+          </Box>
+        }
         secondary={
           <Box
             sx={{
@@ -122,7 +141,7 @@ const ProxyGroupHeader = (props: RenderProps) => {
             >
               <StyledTypeBox>{group.type}</StyledTypeBox>
               <StyledSubtitle sx={{ color: 'text.secondary' }}>
-                {group.now}
+                {chainActive ? chain.nodes.join(' → ') : group.now}
               </StyledSubtitle>
             </Box>
           </Box>

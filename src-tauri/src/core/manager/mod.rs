@@ -20,6 +20,18 @@ use crate::singleton;
 
 pub(crate) static CLASH_LOGGER: LazyLock<Arc<LogRing>> = LazyLock::new(|| Arc::new(LogRing::new()));
 
+/// Only the bundled cores are Tauri sidecars; a downloaded core runs from its own data directory.
+pub(crate) fn core_command(clash_core: &str) -> Result<tauri_plugin_shell::process::Command> {
+    use tauri_plugin_shell::ShellExt as _;
+
+    let shell = crate::core::handle::Handle::app_handle().shell();
+    if clash_core == crate::config::IVerge::BUNDLED_CLASH_CORE || crate::config::IVerge::is_meow_core(clash_core) {
+        Ok(shell.sidecar(clash_core)?)
+    } else {
+        Ok(shell.command(crate::utils::dirs::clash_core_path(clash_core)?))
+    }
+}
+
 tokio::task_local! {
     static PROFILE_SELECTIONS_PENDING_COMMIT: bool;
 }
@@ -81,17 +93,12 @@ pub enum CoreFailure {
 
 #[derive(Debug)]
 pub struct CoreManager {
-    /// The Run State this manager reports transitions to.
-    ///
-    /// A reference rather than the global directly, so a test can supervise a Core without
-    /// racing every other test for one process-wide Running Mode.
     run_state: &'static RunStateStore<RealEnv>,
     sidecar: parking_lot::Mutex<state::SidecarSession>,
     last_update: ArcSwapOption<Instant>,
     config_update_in_progress: AtomicBool,
     core_readiness_state: AtomicU64,
     startup_error: parking_lot::Mutex<Option<CoreFailure>>,
-    // 串行化 start/stop/restart 和 sidecar→service 交接。
     // 锁序固定为 config_update_in_progress → lifecycle_lock。
     pub(crate) lifecycle_lock: tokio::sync::Mutex<()>,
 }
@@ -115,7 +122,6 @@ impl CoreManager {
         Self::default()
     }
 
-    /// A manager with its own Run State, for tests that must not disturb the process-wide one.
     #[cfg(test)]
     fn isolated() -> Self {
         Self {
@@ -143,8 +149,6 @@ impl CoreManager {
         self.last_update.load_full()
     }
 
-    /// The Core is now running in `mode`.
-    ///
     /// Run State derives PAC availability and the outward mode mirror from this; callers must
     /// not set those alongside.
     pub fn core_started(&self, mode: RunningMode) {
@@ -157,8 +161,6 @@ impl CoreManager {
         *startup_error = None;
     }
 
-    /// The Core is no longer running, for any reason.
-    ///
     /// Core readiness is invalidated here rather than inside Run State because readiness
     /// belongs to the process this manager supervises.
     pub fn core_stopped(&self) {
@@ -170,15 +172,12 @@ impl CoreManager {
         self.run_state.core_stopped();
     }
 
-    /// A start attempt is under way and the Core is not serving yet.
-    ///
     /// Must be paired with [`Self::core_start_settled`] on every path out, including the ones
     /// where the start never happened.
     pub fn core_starting(&self) {
         self.run_state.core_starting();
     }
 
-    /// The start attempt is over: PAC goes back to following the Running Mode.
     pub fn core_start_settled(&self) {
         self.run_state.core_start_settled();
     }

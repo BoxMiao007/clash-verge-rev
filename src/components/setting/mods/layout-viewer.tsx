@@ -68,15 +68,12 @@ export const LayoutViewer = forwardRef<DialogRef>((_, ref) => {
 
   const { decorated, toggleDecorations } = useWindowDecorations()
 
-  // Icon paths are only reachable from the open dialog; both settings sections
-  // mount this viewer, so an eager read would double ~11 IPC calls per visit.
-  // Loaded once per mount, deferred to the first open.
   const iconsLoadedRef = useRef(false)
 
   useEffect(() => {
     if (!open || iconsLoadedRef.current) return
     iconsLoadedRef.current = true
-    initIconPath()
+    initIconPath().catch(showNotice.error)
   }, [open])
 
   async function initIconPath() {
@@ -440,26 +437,6 @@ export const LayoutViewer = forwardRef<DialogRef>((_, ref) => {
             </GuardState>
           </Item>
         )}
-        {/* {OS === "macos" && (
-          <Item>
-            <ListItemText primary={t("settings.components.verge.layout.fields.enableTrayIcon")} />
-            <GuardState
-              value={
-                verge?.enable_tray_icon === false &&
-                verge?.enable_tray_speed === false
-                  ? true
-                  : (verge?.enable_tray_icon ?? true)
-              }
-              valueProps="checked"
-              onCatch={onError}
-              onFormat={switchChangeValue}
-              onChange={(e) => onChangeData({ enable_tray_icon: e })}
-              onGuard={(e) => patchVerge({ enable_tray_icon: e })}
-            >
-              <Switch edge="end" />
-            </GuardState>
-          </Item>
-        )} */}
         <Item data-setting-target="settings.components.verge.layout.fields.proxyGroupsDisplayMode">
           <ListItemText
             primary={t(
@@ -539,7 +516,7 @@ export const LayoutViewer = forwardRef<DialogRef>((_, ref) => {
               onClick={async () => {
                 if (verge?.common_tray_icon) {
                   onChangeData({ common_tray_icon: false })
-                  patchVerge({ common_tray_icon: false })
+                  patchVerge({ common_tray_icon: false }).catch(onError)
                 } else {
                   const selected = await openDialog({
                     directory: false,
@@ -558,7 +535,7 @@ export const LayoutViewer = forwardRef<DialogRef>((_, ref) => {
                     })
                     await initIconPath()
                     onChangeData({ common_tray_icon: true })
-                    patchVerge({ common_tray_icon: true })
+                    patchVerge({ common_tray_icon: true }).catch(onError)
                   }
                 }
               }}
@@ -594,7 +571,7 @@ export const LayoutViewer = forwardRef<DialogRef>((_, ref) => {
               onClick={async () => {
                 if (verge?.sysproxy_tray_icon) {
                   onChangeData({ sysproxy_tray_icon: false })
-                  patchVerge({ sysproxy_tray_icon: false })
+                  patchVerge({ sysproxy_tray_icon: false }).catch(onError)
                 } else {
                   const selected = await openDialog({
                     directory: false,
@@ -613,7 +590,7 @@ export const LayoutViewer = forwardRef<DialogRef>((_, ref) => {
                     )
                     await initIconPath()
                     onChangeData({ sysproxy_tray_icon: true })
-                    patchVerge({ sysproxy_tray_icon: true })
+                    patchVerge({ sysproxy_tray_icon: true }).catch(onError)
                   }
                 }
               }}
@@ -645,7 +622,7 @@ export const LayoutViewer = forwardRef<DialogRef>((_, ref) => {
               onClick={async () => {
                 if (verge?.tun_tray_icon) {
                   onChangeData({ tun_tray_icon: false })
-                  patchVerge({ tun_tray_icon: false })
+                  patchVerge({ tun_tray_icon: false }).catch(onError)
                 } else {
                   const selected = await openDialog({
                     directory: false,
@@ -663,7 +640,7 @@ export const LayoutViewer = forwardRef<DialogRef>((_, ref) => {
                     })
                     await initIconPath()
                     onChangeData({ tun_tray_icon: true })
-                    patchVerge({ tun_tray_icon: true })
+                    patchVerge({ tun_tray_icon: true }).catch(onError)
                   }
                 }
               }}

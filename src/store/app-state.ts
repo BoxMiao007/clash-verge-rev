@@ -4,7 +4,6 @@ import type {
   SidecarFailureSnapshot,
 } from '@/services/cmds'
 
-/** Event-derived per-profile update tracking, shared by the profiles page and items. */
 export interface ProfileUpdatesState {
   readonly loading: ReadonlySet<string>
   readonly updateRevisions: ReadonlyMap<string, number>
@@ -12,13 +11,10 @@ export interface ProfileUpdatesState {
 }
 
 export interface AppStoreState {
-  /** Written by `run-state-changed` events and the store's safety-net poll. */
   readonly runState: RunState | null
-  /** Latest backend pending-failure snapshot; toasts/dialogs dedupe on sequence. */
   readonly pendingFailures: readonly PendingFailure[]
   readonly sidecarFailure: SidecarFailureSnapshot | null
   readonly profileUpdates: ProfileUpdatesState
-  /** Bumped once per test-all request; test items run their delay test per bump. */
   readonly testAllCounter: number
 }
 
@@ -73,15 +69,49 @@ const withLoading = (
   }
 }
 
+const sameRunState = (left: RunState | null, right: RunState): boolean => {
+  if (left === null) return false
+  if (left === right) return true
+  for (const key of Object.keys(left) as (keyof RunState)[]) {
+    if (left[key] !== right[key]) return false
+  }
+  return true
+}
+
+const samePendingFailures = (
+  left: readonly PendingFailure[],
+  right: readonly PendingFailure[],
+): boolean => {
+  if (left === right) return true
+  if (left.length !== right.length) return false
+  for (let i = 0; i < left.length; i++) {
+    const a = left[i]
+    const b = right[i]
+    if (
+      a.code !== b.code ||
+      a.detail !== b.detail ||
+      a.operation !== b.operation ||
+      a.sequence !== b.sequence
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
 export function appStoreReducer(
   state: AppStoreState,
   action: AppStoreAction,
 ): AppStoreState {
   switch (action.type) {
     case 'runState/loaded':
-      return { ...state, runState: action.runState }
+      return sameRunState(state.runState, action.runState)
+        ? state
+        : { ...state, runState: action.runState }
     case 'pendingFailures/loaded':
-      return { ...state, pendingFailures: action.failures }
+      return samePendingFailures(state.pendingFailures, action.failures)
+        ? state
+        : { ...state, pendingFailures: action.failures }
     case 'sidecarFailure/loaded':
       if (
         state.sidecarFailure &&
