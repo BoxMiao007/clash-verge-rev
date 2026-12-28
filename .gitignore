@@ -20,3 +20,4 @@ target
 *.key
 *.pem
 .zcodeignore
+.agent-output/
